@@ -914,6 +914,18 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
 .tl-lg{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);padding:2px 4px}
 .tl-lg em{display:inline-block;width:16px;height:9px;border-radius:3px;margin-right:6px;vertical-align:0;background:var(--sea)}
 .tl-lg em.s{background:var(--tc);opacity:.85} .tl-lg em.t{width:3px;height:12px;background:var(--muted);vertical-align:-2px} .tl-lg em.f{width:9px;height:9px;border-radius:50%;background:var(--crit)}
+
+.dinfo > span.otchip.tbchip,.otchip.tbchip{background:#0f7b6c;border-color:#0f7b6c}
+.otchip em{font-style:normal;font-weight:600;font-size:11px;background:rgba(255,255,255,.22);border-radius:999px;padding:1px 7px;letter-spacing:0}
+.otchip em.ackwait{background:#fff;color:var(--crit)}
+.modal.alertbox{border:3px solid var(--accent)}
+.alertm{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.alertm > b{font-family:var(--f-display);font-size:34px;line-height:1;color:var(--accent)}
+.alertm span{color:var(--muted)}
+.alertm p{margin:6px 0 0;font-size:15px}
+
+.planrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.planrow .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-right:4px}
 </style>
 
 <div id="app"></div>
@@ -1127,12 +1139,12 @@ function compute(day, events){
   let ashore = 0;
   const pont = pontoonsOf(day);
   const cycles = [], log = [], drivers = new Set(), legs = {tOut:[], pier:[], tIn:[], ship:[], round:[]}, trips = [], changes = [];
-  let firstLowered = null, lastHoisted = null, recovery = {on:false, since:null}, lastDep = null, openTender = {on:false, since:null, by:""};
+  let firstLowered = null, lastHoisted = null, recovery = {on:false, since:null}, lastDep = null, openTender = {on:false, since:null, by:""}, toursBack = {on:false, since:null, by:""}; const acks = {};
   const evs = (events || []).slice().sort((a,b) => a.t - b.t || a.c - b.c);
   const atBerth = (u, b) => { u.loc = "ship"; u.dir = null; u.berth = b; };
   for (const e of evs){
     let u = units[e.unit], text = "", kind = e.type, pax = null, meta = null;
-    if (!u && !["sync","shore_add","pontoons","recovery","opentender"].includes(e.type)) continue;
+    if (!u && !["sync","shore_add","pontoons","recovery","opentender","toursback","ack"].includes(e.type)) continue;
     switch (e.type){
       case "shore_add":
         units[e.unit] = u = mkUnit({id:e.unit, name:e.name, full:e.name, num:"", kind:"shore", side:"SHORE", active:true, cap:e.cap || SHORE_CAP, driver:e.driver || "", since:e.t});
@@ -1202,7 +1214,9 @@ function compute(day, events){
         pont.side = e.side || pont.side; pont.FWD = !!e.fwd; pont.MID = !!e.mid; kind = "pont";
         text = `Pontoons: ${pont.side} · FWD ${pont.FWD ? "open" : "closed"} · MIDSHIP ${pont.MID ? "open" : "closed"}`;
         break;
-      case "opentender": openTender = {on: !!e.on, since: e.on ? e.t : null, by: e.by || ""}; kind = "ot"; text = e.on ? `OPEN TENDER declared · ${e.by || ""}` : `Open Tender cancelled · ${e.by || ""}`; break;
+      case "opentender": openTender = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `OPEN TENDER declared · ${e.by || ""}` : `Open Tender cancelled · ${e.by || ""}`; break;
+      case "toursback": toursBack = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `ALL TOURS BACK · ${e.by || ""}` : `All tours back cancelled · ${e.by || ""}`; break;
+      case "ack": acks[e.ref] = acks[e.ref] || {t: e.t, by: e.by || ""}; kind = "ack"; text = `${e.what === "toursback" ? "All tours back" : "Open Tender"} acknowledged · ${e.by || ""}`; break;
       case "recovery": recovery = {on: !!e.on, since: e.on ? e.t : null}; kind = "pont"; text = e.on ? "Recovery started" : "Recovery ended"; break;
       case "cap": u.cap = e.cap; text = `Max load set to ${e.cap}`; break;
       case "driver": u.driver = e.driver; text = `Driver changed to ${e.driver}`; break;
@@ -1232,7 +1246,7 @@ function compute(day, events){
     cycleAvg = keep.reduce((a,b) => a+b, 0) / keep.length; cycleN = keep.length;
   }
   const s = (k) => list.reduce((a,u) => a + u[k], 0);
-  return {units, list, ashore, onTenders, aboard: total - ashore - onTenders, total, pont, occ, cycles, cycleAvg, cycleN, recovery, lastDep, openTender, legs, trips, changes, log, drivers:[...drivers],
+  return {units, list, ashore, onTenders, aboard: total - ashore - onTenders, total, pont, occ, cycles, cycleAvg, cycleN, recovery, lastDep, openTender, toursBack, acks, legs, trips, changes, log, drivers:[...drivers],
     tripsOut:s("tripsOut"), tripsBack:s("tripsBack"), paxOut:s("paxOut"), paxBack:s("paxBack"), firstLowered, lastHoisted};
 }
 const inService = u => u.active && u.berth !== "FALLS" && !u.paused;
@@ -1679,7 +1693,8 @@ function setData(d){
   /* only a device where ship's time was chosen by hand (the bridge) does it, never an office ashore on its own clock */
   if (d.currentDay && !dayTZ() && isAdmin() && DEV_TZ != null && S.tzSavedFor !== d.currentDay.id){ S.tzSavedFor = d.currentDay.id; S.store.saveDay({id: d.currentDay.id, tz: DEV_TZ}); }
   ST = d.currentDay ? compute(d.currentDay, d.events) : null; render(); refreshSheet();
-  if (isAdmin() && !S.portsFilled && (d.days || []).length) setTimeout(portsBackfill, 1500); }
+  if (isAdmin() && !S.portsFilled && (d.days || []).length) setTimeout(portsBackfill, 1500);
+  setTimeout(hotelAlerts, 0); }
 
 /* ---------------- rendering ---------------- */
 function render(){
@@ -1716,7 +1731,7 @@ function headerHTML(){
   return `<header class="top"><div class="wrap">
     <div class="brand">${boatSVG(false)}<div><b>Tendering Operations</b><span>${esc(CONFIG.shipName)} · <i class="credit">made by Erio</i></span></div></div>
     <nav class="tabs">${tab("board", d.currentDay ? "Board" : "Home")}${d.currentDay ? tab("log","Log") : ""}${tab("issues","Tenders" + (openIssues ? ` <i class="badge warnb">${openIssues}</i>` : ""))}${CONFIG.standalone ? "" : (d.currentDay ? tab("chat","Chat" + (unreadCount() ? ` <i class="badge">${unreadCount()}</i>` : "")) : "") + tab("feedback","Feedback")}${tab("history","History")}${tab("ports","Ports")}</nav>
-    <div class="who">${conn}${CONFIG.standalone ? "" : `<button class="chip onlbtn" data-act="online" title="Who is online"><span class="dot"></span>${Math.max(1, onlineList().length)} online</button>`}${S.data.currentDay && ST && ST.openTender.on && S.view !== "board" ? `<span class="chip ot">Open Tender</span>` : ""}
+    <div class="who">${conn}${CONFIG.standalone ? "" : `<button class="chip onlbtn" data-act="online" title="Who is online"><span class="dot"></span>${Math.max(1, onlineList().length)} online</button>`}${S.data.currentDay && ST && ST.openTender.on && S.view !== "board" ? `<span class="chip ot">Open Tender</span>` : ""}${S.data.currentDay && ST && ST.toursBack.on && S.view !== "board" ? `<span class="chip ot">Tours back</span>` : ""}
       <button class="chip tzbtn" data-act="tz" title="${dayTZ() ? "Ship's time for this tender day" : "Time shown in the app"} · tap for details"><b class="mono">${fmtT(Date.now())}</b> ${tzLabel(TZ ?? devOff())}${dayTZ() ? " · ship" : ""}</button>
       ${fsOK() ? `<button class="icon-btn fsbtn" data-act="fs" title="${fsOn() ? "Exit full screen" : "Full screen"}" aria-label="${fsOn() ? "Exit full screen" : "Full screen"}">${fsOn() ? FS_OFF : FS_ON}</button>` : ""}
       <button class="icon-btn themebtn" data-act="theme" title="${isDark() ? "Switch to light" : "Switch to dark"}" aria-label="${isDark() ? "Switch to light" : "Switch to dark"}">${isDark() ? SUN : MOON}</button>
@@ -1878,9 +1893,9 @@ function boardHTML(){
   const PP = portOf(day.port, day.portId);
   const dayline = `<section class="dayline"><h1>${esc(day.port || "Tender day")}</h1><button class="portbtn${PP && PP.notes ? " has" : ""}" data-act="port" title="Port data" aria-label="Port data"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></button>
     <span class="sub">${fmtDate(day.date)}</span>
-    <span class="dinfo"><span>Last tender <b class="mono">${esc(day.lastTender || "—")}${plus1(day, "lastTender")}</b>${lastInfo}</span>${day.allAboard ? `<span>All aboard <b class="mono">${esc(day.allAboard)}${plus1(day, "allAboard")}</b></span>` : ""}${day.departure ? `<span>Departure <b class="mono">${esc(day.departure)}${plus1(day, "departure")}</b></span>` : ""}${day.vhf ? `<span class="chn">VHF&nbsp;<b>${esc(day.vhf)}</b></span>` : ""}${day.uhf ? `<span class="chn">UHF&nbsp;<b>${esc(day.uhf)}</b></span>` : ""}${st.openTender.on ? `<span class="otchip" title="Open Tender declared${st.openTender.by ? " by " + esc(st.openTender.by) : ""}"><i></i>Open Tender <b class="mono">${fmtT(st.openTender.since)}</b>${canOpenTender() ? `<button class="otx" data-act="ot-off" aria-label="Cancel Open Tender" title="Cancel Open Tender">✕</button>` : ""}</span>` : ""}</span>
+    <span class="dinfo"><span>Last tender <b class="mono">${esc(day.lastTender || "—")}${plus1(day, "lastTender")}</b>${lastInfo}</span>${day.allAboard ? `<span>All aboard <b class="mono">${esc(day.allAboard)}${plus1(day, "allAboard")}</b></span>` : ""}${day.departure ? `<span>Departure <b class="mono">${esc(day.departure)}${plus1(day, "departure")}</b></span>` : ""}${day.vhf ? `<span class="chn">VHF&nbsp;<b>${esc(day.vhf)}</b></span>` : ""}${day.uhf ? `<span class="chn">UHF&nbsp;<b>${esc(day.uhf)}</b></span>` : ""}${st.toursBack.on ? `<span class="otchip tbchip" title="All tours back${st.toursBack.by ? " · " + esc(st.toursBack.by) : ""}"><i></i>All tours back <b class="mono">${fmtT(st.toursBack.since)}</b>${ackTag(st, st.toursBack)}${canOpenTender() ? `<button class="otx" data-act="tb-off" aria-label="Cancel All tours back" title="Cancel All tours back">✕</button>` : ""}</span>` : ""}${st.openTender.on ? `<span class="otchip" title="Open Tender declared${st.openTender.by ? " by " + esc(st.openTender.by) : ""}"><i></i>Open Tender <b class="mono">${fmtT(st.openTender.since)}</b>${ackTag(st, st.openTender)}${canOpenTender() ? `<button class="otx" data-act="ot-off" aria-label="Cancel Open Tender" title="Cancel Open Tender">✕</button>` : ""}</span>` : ""}</span>
     ${st.log.length ? `<span class="sub">· Last entry <b class="mono">${fmtT(Math.max(...st.log.map(l => l.e.t)))}</b></span>` : ""}
-    <span class="spacer"></span>${isAdmin() ? `<button class="icon-btn pinbtn editbtn${S.edit ? " on" : ""}" data-act="editmode" aria-pressed="${!!S.edit}" title="${S.edit ? "Edit mode on · tap to finish" : "Edit mode: correct a tender's position by tapping it"}" aria-label="Edit mode">${EDIT_SVG}</button>` : ""}<button class="icon-btn pinbtn animbtn${animOn() ? " on" : ""}" data-act="anim" aria-pressed="${animOn()}" title="${animOn() ? "Animations on · tap to switch off" : "Animations off · tap to switch on"}" aria-label="Animations">${WAVE_SVG}</button><button class="icon-btn pinbtn${pinned() ? " on" : ""}" data-act="pin" aria-pressed="${pinned()}" title="${pinned() ? "Pinned at the top · tap to unpin" : "Pin this area at the top while scrolling"}" aria-label="${pinned() ? "Unpin" : "Pin at the top"}">${PIN_SVG}</button>${canOpenTender() && !st.openTender.on ? `<button class="btn small otbtn" data-act="ot-on">Open Tender…</button>` : ""}${isAdmin() ? `<button class="btn small" data-act="edit-day">Edit day</button><button class="btn small danger" data-act="close-day">Close day…</button>` : ""}</section>`;
+    <span class="spacer"></span>${isAdmin() ? `<button class="icon-btn pinbtn editbtn${S.edit ? " on" : ""}" data-act="editmode" aria-pressed="${!!S.edit}" title="${S.edit ? "Edit mode on · tap to finish" : "Edit mode: correct a tender's position by tapping it"}" aria-label="Edit mode">${EDIT_SVG}</button>` : ""}<button class="icon-btn pinbtn animbtn${animOn() ? " on" : ""}" data-act="anim" aria-pressed="${animOn()}" title="${animOn() ? "Animations on · tap to switch off" : "Animations off · tap to switch on"}" aria-label="Animations">${WAVE_SVG}</button><button class="icon-btn pinbtn${pinned() ? " on" : ""}" data-act="pin" aria-pressed="${pinned()}" title="${pinned() ? "Pinned at the top · tap to unpin" : "Pin this area at the top while scrolling"}" aria-label="${pinned() ? "Unpin" : "Pin at the top"}">${PIN_SVG}</button>${canOpenTender() && !st.openTender.on ? `<button class="btn small otbtn" data-act="ot-on">Open Tender…</button>` : ""}${canOpenTender() && !st.toursBack.on ? `<button class="btn small otbtn" data-act="tb-on">All tours back…</button>` : ""}${isAdmin() ? `<button class="btn small" data-act="edit-day">Edit day</button><button class="btn small danger" data-act="close-day">Close day…</button>` : ""}</section>`;
 
   const tenders = st.list.filter(u => u.kind === "tender"), shores = st.list.filter(u => u.kind === "shore" && u.active);
   const head = `<div class="grow head"><div class="cb"><span class="hl">Boat</span><button class="icon-btn hbtn" data-act="legend" title="How to read the board" aria-label="How to read the board">?</button></div><div class="cs">${SHIP_ICON}Ship</div><div class="ct h-t">${SEA_ICON}In transit</div><div class="ch">${PIER_ICON}Shore</div><div class="ca"></div></div>`;
@@ -2045,7 +2060,8 @@ function historyHTML(){
       <h3 class="bh">Chat</h3>${S.histMsgs && S.histMsgs.length ? `<div class="mlist hist">${msgsHTML(S.histMsgs)}</div>` : `<p class="hint" style="margin:0">No chat messages on this day.</p>`}</section>`;
   }
   const days = S.data.days;
-  return `<section class="panel"><div class="panel-head"><h2>Tender days</h2>${days.length ? `<button class="btn" data-act="per-open">Period report</button>` : ""}<button class="icon-btn hbtn" data-act="help" data-k="history" aria-label="Help">?</button></div>
+  return `<section class="panel"><div class="panel-head"><h2>Tender days</h2>${days.length ? `<button class="btn" data-act="per-open">Period report</button>` : ""}${isAdmin() ? `<button class="btn" data-act="plan-day">Plan tender day</button>` : ""}<button class="icon-btn hbtn" data-act="help" data-k="history" aria-label="Help">?</button></div>
+    ${(S.data.planned || []).length ? `<div class="planrow"><span class="lbl">Planned</span>${S.data.planned.map(pd => `<button class="fchip" data-act="plan-view" data-id="${pd.id}">${esc(pd.port)} · ${fmtDate(pd.date).replace(/^\w+, /, "")}</button>`).join("")}</div>` : ""}
     ${days.length ? `<div class="days">${days.map(d => { const s = d.summary || {}; return `<button class="dayc" data-act="hist-open" data-id="${d.id}">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(d.port)}</b><span class="status ${d.status === "open" ? "open" : "resolved"}">${d.status === "open" ? "Today" : "Closed"}</span></div>
       <span class="d">${fmtDate(d.date)} · last tender ${esc(d.lastTender || "—")}</span>
@@ -2860,7 +2876,7 @@ const REP_KINDS = [["all","All"],["trips","Trips"],["water","Lower / hoist"],["s
 function repKind(l){ const t = l.e.type;
   if (t === "depart" || t === "arrive") return "trips";
   if (t === "activate" || t === "deactivate" || t === "shore_add" || t === "falls") return "water";
-  if (t === "status" || t === "opentender" || t === "pause") return "status";
+  if (t === "status" || t === "opentender" || t === "toursback" || t === "pause") return "status";
   if (t === "pontoons" || t === "recovery") return "pont";
   if (t === "sync") return "sync"; return "other"; }
 const hhmm = ms => { if (ms == null) return "—"; const m = Math.round(ms / 60000); return Math.floor(m / 60) + ":" + pad(m % 60); };
@@ -3040,7 +3056,7 @@ function repCountCheck(R){
   const corr = syncs.reduce((a, x) => a + x.d, 0), diff = st.paxOut - st.paxBack;
   return {syncs, corr, diff, end: st.ashore, ok: Math.abs(diff + corr - st.ashore) < 1};
 }
-const KEY_TYPES = ["opentender","status"];
+const KEY_TYPES = ["opentender","toursback","status"];
 function repKeyEvents(R){ return R.st.log.filter(l => KEY_TYPES.includes(l.e.type) || l.kind === "last"); }
 /* PDF: page 1 is the day at a glance; the log is added only if asked */
 function reportPrintHTML(R, withLog){
@@ -3065,7 +3081,7 @@ function reportPrintHTML(R, withLog){
     ${tl}
     ${FL ? `<div class="ccf fl"><div><span>Peak to shore</span><b>${num(FL.peakOut.n)}</b> <i>pax/h · ${FL.peakOut.t ? fmtT(FL.peakOut.t) + "–" + fmtT(FL.peakOut.t + 3600e3) : ""}</i></div><div><span>Peak back</span><b>${num(FL.peakBack.n)}</b> <i>pax/h · ${FL.peakBack.t ? fmtT(FL.peakBack.t) + "–" + fmtT(FL.peakBack.t + 3600e3) : ""}</i></div><div><span>90% ashore by</span><b>${FL.t90 ? fmtT(FL.t90) : "—"}</b></div><div><span>Most ashore</span><b>${num(FL.maxAsh)}</b></div><div><span>Wait for a pontoon</span><b>${mm(OP.waitAvg)}</b> <i>max ${mm(OP.waitMax)}</i></div></div>` : ""}
     <div class="two-c"><div><h2>Passenger count</h2>${count}</div>
-      <div><h2>Key moments</h2>${keys.length ? `<table class="ke"><tbody>${keys.map(l => `<tr class="k-${l.kind}"><td class="pm">${fmtT(l.e.t)}</td><td>${l.unitName && l.unitName !== "—" ? `<b>${esc(l.unitName)}</b> ` : ""}${esc(l.text.replace(/ · not in service$/, "").replace(/ \(count was.*$/, ""))}</td></tr>`).join("")}</tbody></table>` : `<p class="none">No Open Tender, technical issues, PVI/PDI or emergencies.</p>`}
+      <div><h2>Key moments</h2>${keys.length ? `<table class="ke"><tbody>${keys.map(l => `<tr class="k-${l.kind}"><td class="pm">${fmtT(l.e.t)}</td><td>${l.unitName && l.unitName !== "—" ? `<b>${esc(l.unitName)}</b> ` : ""}${esc(l.text.replace(/ · not in service$/, "").replace(/ \(count was.*$/, ""))}</td></tr>`).join("")}</tbody></table>` : `<p class="none">No Open Tender, All tours back, technical issues, PVI/PDI or emergencies.</p>`}
         <h2>Issues <small>${R.issues.length ? R.issues.length + " reported" : "none reported"}</small></h2>
         ${R.issues.length ? `<table class="ke"><tbody>${R.issues.map(i => `<tr><td class="pm">${fmtT(i.t)}</td><td><b>${esc(fullName(i.unitName))}</b> · ${esc(i.category)} <span class="st ${i.status}">${i.status}</span><div>${esc(i.text)}</div>${i.status === "resolved" && i.resolution ? `<div class="fnote">${i.resolvedAt ? fmtT(i.resolvedAt) + " · " : ""}${esc(i.resolution)}</div>` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="none">No issues reported on this day.</p>`}</div></div>
     ${withLog ? `<div class="logp"><h2>Log <small>${fn ? `filtered: ${esc(fn)} · ` : ""}${list.length} of ${all.length} entries</small></h2>
@@ -3526,7 +3542,7 @@ function dayFlow(R){
     else if (e.type === "sync" && l.meta) ash = l.meta.now; else return;
     line.push({t: e.t, v: ash}); });
   const marks = [];
-  L.forEach(l => { const e = l.e; if (e.type === "recovery" && e.on) marks.push({t:e.t, k:"Recovery"}); if (e.type === "opentender" && e.on) marks.push({t:e.t, k:"Open Tender"}); if (l.kind === "last") marks.push({t:e.t, k:"Last tender"}); });
+  L.forEach(l => { const e = l.e; if (e.type === "recovery" && e.on) marks.push({t:e.t, k:"Recovery"}); if (e.type === "opentender" && e.on) marks.push({t:e.t, k:"Open Tender"}); if (e.type === "toursback" && e.on) marks.push({t:e.t, k:"Tours back"}); if (l.kind === "last") marks.push({t:e.t, k:"Last tender"}); });
   if (R.dt && R.dt.lastTender && !marks.some(m => m.k === "Last tender")) marks.push({t: R.dt.lastTender.ms, k:"Last tender (planned)", planned:true});
   return {bins, t0, t1, peakOut: peak("shore"), peakBack: peak("ship"), t90, line, maxAsh: Math.max(1, ...line.map(x => x.v)), marks};
 }
@@ -3624,6 +3640,25 @@ function opsHTML(R){
     <div class="rp-sec"><h3>Data quality <small>how far the figures of this day can be trusted</small></h3><ul class="dq">${ql}</ul></div>`;
 }
 
+
+/* Hotel's announcements: Deck (and Admin) get a pop-up; one acknowledgement is enough for everyone */
+const ackTag = (st, a) => a.by !== "HOTEL" || !a.id ? "" : st.acks[a.id] ? `<em class="ackok" title="Acknowledged by ${esc(st.acks[a.id].by)} at ${fmtT(st.acks[a.id].t)}">✓ ${esc(st.acks[a.id].by)} ${fmtT(st.acks[a.id].t)}</em>` : `<em class="ackwait">awaiting Bridge</em>`;
+S.alertOpen = null;
+function hotelAlerts(){
+  if (!(S.role === "deck" || S.role === "admin") || !ST || !S.data.currentDay) return;
+  const list = [["toursback", ST.toursBack, "All tours back", "All the tour groups are back. Guests still ashore are on their own."], ["opentender", ST.openTender, "Open Tender", "Guests no longer need tender tickets and go straight to the pontoon."]]
+    .filter(([, a]) => a.on && a.id && a.by === "HOTEL" && !ST.acks[a.id]);
+  if (S.alertOpen && !list.some(([, a]) => a.id === S.alertOpen)){ if ($("#modal-root").querySelector(".alertm")) closeModal(); S.alertOpen = null; }
+  if (S.alertOpen && !$("#modal-root").querySelector(".alertm")) S.alertOpen = null; /* closed without acknowledging: ask again at the next update */
+  if (!list.length || S.alertOpen || $("#modal-root").children.length) return;
+  const [what, a, name, txt] = list[0]; S.alertOpen = a.id;
+  try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([250, 120, 250, 120, 400]); } catch(e){}
+  modal({title:`${name} · from Hotel`, submit:"Acknowledge",
+    body:`<div class="alertm"><b>${name}</b><span>declared by HOTEL at <b class="mono">${fmtT(a.since)}</b></span><p>${txt}</p></div><p class="hint" style="margin:0">One acknowledgement from any Bridge device is enough: Hotel sees it straight away.</p>`,
+    onOpen: f => { f.dataset.nofocus = 1; const x = f.closest(".modal") || f; x.classList.add("alertbox"); const c = x.querySelector('footer button[data-close]'); if (c) c.remove(); },
+    onSubmit: () => { addEv("ack", null, {ref: a.id, what, by: DEPT[S.role]}); S.alertOpen = null; toast(`${name} acknowledged`); setTimeout(hotelAlerts, 400); }});
+}
+
 /* ---------------- event wiring ---------------- */
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el || !$("#app").contains(el)) return;
@@ -3691,6 +3726,12 @@ document.addEventListener("click", e => {
     case "ot-off": modal({title:"Cancel Open Tender?", submit:"Cancel Open Tender", danger:true,
         body:`<div class="warnbox">Open Tender is normally valid for the whole day. Cancel it only if it was declared by mistake or tender tickets are needed again.</div>`,
         onSubmit: () => { addEv("opentender", null, {on:false, by: DEPT[S.role]}); toast("Open Tender cancelled"); }}); break;
+    case "tb-on": modal({title:"All tours back", submit:"Confirm all tours back",
+        body:`<p style="margin:0">All the tour groups are back. Guests still ashore are on their own.</p><p class="hint" style="margin:0">Declared by ${DEPT[S.role]}${S.role === "hotel" ? ". The Bridge (Deck) gets a pop-up to acknowledge." : "."}</p>`,
+        onSubmit: () => { addEv("toursback", null, {on:true, by: DEPT[S.role]}); toast("All tours back declared"); }}); break;
+    case "tb-off": modal({title:"Cancel All tours back?", submit:"Cancel All tours back", danger:true,
+        body:`<div class="warnbox">Cancel it only if it was declared by mistake.</div>`,
+        onSubmit: () => { addEv("toursback", null, {on:false, by: DEPT[S.role]}); toast("All tours back cancelled"); }}); break;
     case "pontoons": pontoonModal(); break;
     case "sheet": sheetModal(u); break;
     case "info": infoModal(u); break;
