@@ -223,3 +223,23 @@ test("demo days: the closed day ends with everyone back on board", () => {
   assert.equal(st.paxOut, st.paxBack); assert.equal(st.ashore, 0); assert.equal(st.onTenders, 0);
   assert.equal(st.aboard, st.total);
 });
+
+/* ---------------- day report: time with no boat alongside the ship ---------------- */
+
+test("day report: gaps with no boat at either pontoon, up to the last departure to shore", () => {
+  const evs = [
+    ev("activate", "T11", "09:00", {cap: 150, berth: "FWD"}),
+    ev("activate", "T14", "09:00", {cap: 150, berth: "SB"}),
+    ev("depart", "T11", "09:10", {dir: "shore", pax: 100}),            // FWD empty from 09:10
+    ev("berth", "T14", "09:30", {berth: "MID"}),                      // … to 09:30: 20 min
+    ev("depart", "T14", "09:40", {dir: "shore", pax: 100}),           // MID empty from 09:40
+    ev("arrive", "T11", "09:25", {at: "shore"}), ev("depart", "T11", "09:45", {dir: "ship", pax: 50}),
+    ev("arrive", "T11", "10:00", {at: "ship", berth: "FWD"}),         // … to 10:00: 20 min
+    ev("depart", "T11", "10:05", {dir: "shore", pax: 30}),            // last departure to shore
+    ev("arrive", "T14", "09:55", {at: "shore"}), ev("depart", "T14", "10:20", {dir: "ship", pax: 80}),
+    ev("arrive", "T14", "10:40", {at: "ship", berth: "MID"}),         // after the last departure to shore: not counted
+  ];
+  const O = A.dayOps(A.reportOf(day(), evs));
+  assert.equal(O.noBoat.n, 2); assert.equal(O.noBoat.total, 40);
+  assert.equal(O.noBoat.top[0].min, 20);
+});

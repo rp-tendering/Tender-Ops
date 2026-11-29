@@ -17,7 +17,7 @@ const NAMES = [
   "esc", "_c", "uid", "seq", "pad", "DEV_TZ", "TZ", "tzp", "fmtT", "ymd", "hmToMs", "fmtDur", "num", "clean",
   "berthName", "fullName", "pontoonsOf", "compute", "paxOnTenders", "ashoreFromOff", "inService", "STATUS",
   "freeBerths", "dayTimes", "estimate", "legMed", "dayLegs", "summaryOf", "makeSample",
-  "reportOf", "repCountCheck", "periodFactsOf", "periodTotals",
+  "reportOf", "repCountCheck", "periodFactsOf", "periodTotals", "dayFlow", "dayOps",
 ];
 
 function appScript(html){
