@@ -910,6 +910,10 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
 .opg b{font-family:var(--f-display);font-size:28px;line-height:1.1}
 .opg i{display:block;font-style:normal;font-size:12.5px;color:var(--muted)}
 .dq{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+
+.tl-lg{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);padding:2px 4px}
+.tl-lg em{display:inline-block;width:16px;height:9px;border-radius:3px;margin-right:6px;vertical-align:0;background:var(--sea)}
+.tl-lg em.s{background:var(--tc);opacity:.85} .tl-lg em.t{width:3px;height:12px;background:var(--muted);vertical-align:-2px} .tl-lg em.f{width:9px;height:9px;border-radius:50%;background:var(--crit)}
 </style>
 
 <div id="app"></div>
@@ -2901,10 +2905,15 @@ function reportOf(d, evs){
     lastBack: st.lastDep ? st.lastDep : (() => { const e = sorted.filter(x => x.type === "depart" && x.dir === "ship" && +x.pax > 0).pop(); const u = e && st.units[e.unit]; return e ? {name: u ? u.name : "", t:e.t, logged:true} : null; })()};
 }
 const notUsed = r => r.u.kind === "shore" && !(r.u.tripsOut + r.u.tripsBack);
+/* headings that fit the boats of the day: own tenders, shoretenders or both */
+function rhTxt(R){ const o = R.own.length > 0, sh = R.shore.length > 0;
+  if (sh && !o) return {sub:"time on service, from start to end of service", a:"Start", b:"End", w:"On service"};
+  if (sh && o) return {sub:"own tenders: lowered to out of the water · shoretenders: start to end of service", a:"Lowered / start", b:"Out / end", w:"Hours"};
+  return {sub:"time in the water, from lowered to out of the water", a:"Lowered", b:"Out of water", w:"In water"}; }
 function tlHTML(R, r){
   if (R.t0 == null) return "";
   const a = Math.floor(R.t0 / 3600e3) * 3600e3, b = Math.ceil(R.t1 / 3600e3) * 3600e3, W = Math.max(1, b - a), x = t => ((t - a) / W * 100).toFixed(2) + "%";
-  return `<div class="tlbar${r.u.kind === "shore" ? " shore" : ""}${notUsed(r) ? " unused" : ""}">${r.segs.map(s => `<span class="sg${s.open ? " open" : ""}" style="left:${x(s.a)};width:${((s.b - s.a) / W * 100).toFixed(2)}%"></span>`).join("")}${r.deps.map(t => `<span class="tk" style="left:${x(t)}"></span>`).join("")}${r.flags.map(t => `<span class="fl" style="left:${x(t)}"></span>`).join("")}</div>`;
+  return `<div class="tlbar${r.u.kind === "shore" ? " shore" : ""}${notUsed(r) ? " unused" : ""}">${r.segs.map(s => `<span class="sg${s.open ? " open" : ""}" style="left:${x(s.a)};width:${((s.b - s.a) / W * 100).toFixed(2)}%"></span>`).join("")}${r.deps.map(t => `<span class="tk" style="left:${x(t)}" title="Departed to shore ${fmtT(t)}"></span>`).join("")}${r.flags.map(t => `<span class="fl" style="left:${x(t)}" title="Status reported ${fmtT(t)}"></span>`).join("")}</div>`;
 }
 function tlAxis(R){
   if (R.t0 == null) return "";
@@ -2959,10 +2968,10 @@ function reportsHTML(){
     <div class="rp-sub">${esc(d.port)} · ${fmtDate(d.date)} · ${d.status === "open" ? "in progress" : "closed"} · times in ship’s time ${tzLabel(TZ ?? devOff())}${(V => V ? ` · <b>${speedTxt(V)}</b>` : "")(daySpeed(d, dayLegs(st)))}</div>
     <div class="rp-kpis">${kpiCells(R).map(([k, v, s]) => `<div>${repQ(k)}<span>${k}</span><b>${v}</b>${s ? `<span style="text-transform:none;letter-spacing:0">${s}</span>` : ""}</div>`).join("")}</div>
     <div class="rp-times">${timesCells(R).map(([k, v, x, late]) => `<div class="${late ? "late" : ""}">${repQ(k)}<span>${k}</span><b>${esc(v)}</b>${x}</div>`).join("")}</div>
-    <div class="rp-sec"><h3>Running hours <small>time in the water, from lowered to out of the water</small>${repQ("Running hours by boat", true)}</h3>
-      <div class="tablebox"><table class="rp-run"><thead><tr><th>Tender</th><th>Lowered</th><th>Out of water</th><th style="text-align:right">In water</th><th style="text-align:right">Trips</th><th style="text-align:right">Pax out</th><th style="text-align:right">Pax back</th><th>Drivers</th><th>${tlAxis(R) || "Timeline"}</th></tr></thead>
+    <div class="rp-sec"><h3>Running hours <small>${rhTxt(R).sub}</small>${repQ("Running hours by boat", true)}</h3>
+      <div class="tablebox"><table class="rp-run"><thead><tr><th>${R.own.length ? "Tender" : "Boat"}</th><th>${rhTxt(R).a}</th><th>${rhTxt(R).b}</th><th style="text-align:right">${rhTxt(R).w}</th><th style="text-align:right">Trips</th><th style="text-align:right">Pax out</th><th style="text-align:right">Pax back</th><th>Drivers</th><th>${tlAxis(R) || "Timeline"}</th></tr></thead>
       <tbody>${R.own.map(tenderRow).join("")}${R.shore.map(tenderRow).join("")}</tbody>
-      <tfoot><tr><td>Own tenders</td><td></td><td></td><td class="mono num">${hhmm(R.waterOwn)}</td><td class="num">${R.own.reduce((a, r) => a + r.u.tripsOut + r.u.tripsBack, 0)}</td><td class="num">${num(R.own.reduce((a, r) => a + r.u.paxOut, 0))}</td><td class="num">${num(R.own.reduce((a, r) => a + r.u.paxBack, 0))}</td><td></td><td></td></tr></tfoot></table></div></div>
+      <tfoot${R.own.length ? "" : ' hidden'}><tr><td>Own tenders</td><td></td><td></td><td class="mono num">${hhmm(R.waterOwn)}</td><td class="num">${R.own.reduce((a, r) => a + r.u.tripsOut + r.u.tripsBack, 0)}</td><td class="num">${num(R.own.reduce((a, r) => a + r.u.paxOut, 0))}</td><td class="num">${num(R.own.reduce((a, r) => a + r.u.paxBack, 0))}</td><td></td><td></td></tr></tfoot></table></div>${R.t0 != null ? `<div class="tl-lg">${R.own.length ? `<span><em class="w"></em>Own tender in the water</span>` : ""}${R.shore.length ? `<span><em class="s"></em>Shoretender on service</span>` : ""}<span><em class="t"></em>Departure from the ship to shore</span>${R.rows.some(r => r.flags.length) ? `<span><em class="f"></em>Status reported</span>` : ""}</div>` : ""}</div>
     ${flowHTML(R)}
     ${opsHTML(R)}
     ${repCountScreen(R)}
@@ -3039,7 +3048,7 @@ function reportPrintHTML(R, withLog){
   const OP = dayOps(R), FL = dayFlow(R), withDr = R.rows.some(r => r.drivers.length), opOf = r => OP.boats.find(b => b.r === r);
   const ldTxt = r => { const b = opOf(r); return b ? `${pc(b.pO)} · ${pc(b.pB)}` : "—"; }, rtTxt = r => { const b = opOf(r); return b && b.round != null ? `${mm(b.round)} · ${mm(b.roundMax)}` : "—"; };
   const trow = r => `<tr class="${r.u.kind === "shore" ? "shore" : ""}"><td class="nw"><b>${esc(r.u.full)}</b>${notUsed(r) ? ` <span class="nu">not used</span>` : ""}</td><td class="pm">${fmtT(r.first)}</td><td class="pm">${r.last ? fmtT(r.last) : (r.segs.length ? (r.u.kind === "shore" ? "on service" : "in water") : "—")}</td><td class="pm pn">${hhmm(r.water)}${r.relowered ? " (×" + r.segs.length + ")" : ""}${r.u.kind === "shore" ? "*" : ""}</td><td class="pn">${r.u.tripsOut + r.u.tripsBack}</td><td class="pn">${num(r.u.paxOut)}</td><td class="pn">${num(r.u.paxBack)}</td><td class="pn nw">${ldTxt(r)}</td><td class="pn">${(opOf(r) || {}).empty || "—"}</td><td class="pm pn nw">${rtTxt(r)}</td>${withDr ? `<td class="dr">${esc(r.drivers.join(", ") || "—")}</td>` : ""}<td class="tlc">${tlHTML(R, r)}</td></tr>`;
-  const tl = R.rows.length && R.t0 != null ? `<div class="tlw"><div class="lg"><span><em></em>In the water</span>${R.shore.length ? `<span><em class="s"></em>Shoretender on service</span>` : ""}<span><em class="t"></em>Departure to shore</span>${R.rows.some(r => r.flags.length) ? `<span><em class="f"></em>Status reported</span>` : ""}${R.shore.length ? `<span>* Shoretenders: time on service, not in the own tenders total</span>` : ""}</div></div>` : "";
+  const tl = R.rows.length && R.t0 != null ? `<div class="tlw"><div class="lg">${R.own.length ? `<span><em></em>In the water</span>` : ""}${R.shore.length ? `<span><em class="s"></em>Shoretender on service</span>` : ""}<span><em class="t"></em>Departure to shore</span>${R.rows.some(r => r.flags.length) ? `<span><em class="f"></em>Status reported</span>` : ""}${R.shore.length ? `<span>* Shoretenders: time on service, not in the own tenders total</span>` : ""}</div></div>` : "";
   const keys = repKeyEvents(R);
   const count = `<div class="cc"><div class="ccf"><div><span>To shore</span><b>${num(R.st.paxOut)}</b></div><div><span>Back</span><b>${num(R.st.paxBack)}</b></div><div><span>Difference</span><b>${num(C.diff)}</b></div><div><span>Syncs (${C.syncs.length})</span><b>${sgn(C.corr)}</b></div><div><span>Ashore end</span><b>${num(C.end)}</b></div></div>
     <div class="ccs">${C.syncs.length ? `<table><thead><tr><th>Sync</th><th class="pn">Off ship</th><th class="pn">Correction</th><th>Trips since the sync before</th></tr></thead><tbody>${C.syncs.map(x => `<tr><td class="pm">${fmtT(x.t)}</td><td class="pn">${x.off != null ? num(x.off) : "—"}</td><td class="pn ${Math.abs(x.d) >= 50 ? "big" : ""}">${sgn(x.d)}</td><td class="cov">${x.trips ? `${x.nOut} to shore (${num(x.pax)} pax) · ${x.nBack} back${Math.abs(x.d) >= 50 ? `<br>${x.boats.map(esc).join(", ")}` : ""}` : "no trips"}</td></tr>`).join("")}</tbody></table>` : `<p class="none">No syncs on this day.</p>`}
@@ -3049,10 +3058,10 @@ function reportPrintHTML(R, withLog){
     <div class="kp">${kpiCells(R).map(([k, v, x]) => `<div><span>${k}</span><b>${v}</b>${x && k === "Round trip" ? `<i class="kx">${x.replace(/ at pier/, " pier").replace(/ at ship/, " ship")}</i>` : ""}</div>`).join("")}</div>
     <div class="tm">${timesCells(R).map(([k, v, x, late]) => `<div class="${late ? "late" : ""}"><span>${k}</span><b>${esc(v)}</b> ${x}</div>`).join("")}</div>
     ${(V => V ? `<p class="fnote">${speedTxt(V)} (pier to pier, from the logged run times).</p>` : "")(daySpeed(d, dayLegs(R.st)))}
-    <h2>Running hours <small>time in the water, from lowered to out of the water</small></h2>
-    <table class="rh"><thead><tr><th>Tender</th><th>Lowered</th><th>Out of water</th><th class="pn">In water</th><th class="pn">Trips</th><th class="pn">Pax out</th><th class="pn">Pax back</th><th class="pn">Load out · back</th><th class="pn">Empty</th><th class="pn">Round trip</th>${withDr ? "<th>Drivers</th>" : ""}<th class="tlc">${tlAxis(R)}</th></tr></thead>
+    <h2>Running hours <small>${rhTxt(R).sub}</small></h2>
+    <table class="rh"><thead><tr><th>${R.own.length ? "Tender" : "Boat"}</th><th>${rhTxt(R).a}</th><th>${rhTxt(R).b}</th><th class="pn">${rhTxt(R).w}</th><th class="pn">Trips</th><th class="pn">Pax out</th><th class="pn">Pax back</th><th class="pn">Load out · back</th><th class="pn">Empty</th><th class="pn">Round trip</th>${withDr ? "<th>Drivers</th>" : ""}<th class="tlc">${tlAxis(R)}</th></tr></thead>
       <tbody>${R.own.map(trow).join("")}${R.shore.map(trow).join("")}</tbody>
-      <tfoot><tr><td class="nw">Own tenders</td><td></td><td></td><td class="pm pn">${hhmm(R.waterOwn)}</td><td class="pn">${R.own.reduce((a, r) => a + r.u.tripsOut + r.u.tripsBack, 0)}</td><td class="pn">${num(R.own.reduce((a, r) => a + r.u.paxOut, 0))}</td><td class="pn">${num(R.own.reduce((a, r) => a + r.u.paxBack, 0))}</td><td></td><td></td><td></td>${withDr ? "<td></td>" : ""}<td></td></tr></tfoot></table>
+      <tfoot${R.own.length ? "" : ' style="display:none"'}><tr><td class="nw">Own tenders</td><td></td><td></td><td class="pm pn">${hhmm(R.waterOwn)}</td><td class="pn">${R.own.reduce((a, r) => a + r.u.tripsOut + r.u.tripsBack, 0)}</td><td class="pn">${num(R.own.reduce((a, r) => a + r.u.paxOut, 0))}</td><td class="pn">${num(R.own.reduce((a, r) => a + r.u.paxBack, 0))}</td><td></td><td></td><td></td>${withDr ? "<td></td>" : ""}<td></td></tr></tfoot></table>
     ${tl}
     ${FL ? `<div class="ccf fl"><div><span>Peak to shore</span><b>${num(FL.peakOut.n)}</b> <i>pax/h · ${FL.peakOut.t ? fmtT(FL.peakOut.t) + "–" + fmtT(FL.peakOut.t + 3600e3) : ""}</i></div><div><span>Peak back</span><b>${num(FL.peakBack.n)}</b> <i>pax/h · ${FL.peakBack.t ? fmtT(FL.peakBack.t) + "–" + fmtT(FL.peakBack.t + 3600e3) : ""}</i></div><div><span>90% ashore by</span><b>${FL.t90 ? fmtT(FL.t90) : "—"}</b></div><div><span>Most ashore</span><b>${num(FL.maxAsh)}</b></div><div><span>Wait for a pontoon</span><b>${mm(OP.waitAvg)}</b> <i>max ${mm(OP.waitMax)}</i></div></div>` : ""}
     <div class="two-c"><div><h2>Passenger count</h2>${count}</div>
