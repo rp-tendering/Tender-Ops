@@ -877,6 +877,38 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
 .pshl{display:flex;flex-direction:column;gap:6px}
 .pshl > div{display:grid;grid-template-columns:auto 1fr 90px auto;gap:6px;align-items:center}
 .pshl input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+
+.fgbox{border:1px solid var(--line);border-radius:12px;padding:10px 10px 6px;background:var(--surface)}
+.fgsvg{width:100%;height:auto;display:block}
+.fg-grid{stroke:var(--line);stroke-width:1}
+.fg-ax{font:500 12px var(--f-mono);fill:var(--muted)}
+.fg-axa{fill:var(--ink)}
+.fg-v{font:600 11px var(--f-body);fill:var(--muted)}
+.fg-out{fill:var(--sea)}
+.fg-back{fill:var(--accent)}
+.fg-ash{fill:none;stroke:var(--ink);stroke-width:2.5}
+.fg-mk{stroke:var(--crit);stroke-width:1.5;stroke-dasharray:4 4}
+.fg-mk.pl{stroke:var(--muted)}
+.fg-mt{font:600 11px var(--f-body);fill:var(--crit);paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.fg-mt.pl{fill:var(--muted)}
+.fg-lg{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);padding:2px 6px}
+.fg-lg em{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.fg-lg em.o{background:var(--sea)} .fg-lg em.b{background:var(--accent)} .fg-lg em.a{height:3px;background:var(--ink);vertical-align:3px}
+.rp-times.fl i{display:block;margin-left:0}
+
+.opt th.r{text-align:right}
+.opt td.ul{white-space:nowrap}
+.opt td.ul small{color:var(--muted);margin-left:2px}
+.opt tr.shore td{color:inherit}
+.ubar{display:inline-block;width:60px;height:7px;border-radius:4px;background:var(--track);vertical-align:middle;margin-left:4px;overflow:hidden}
+.ubar i{display:block;height:100%;background:var(--sea);border-radius:4px}
+.ubar i.hi{background:var(--ok)} .ubar i.lo{background:var(--muted)}
+.opg{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.opg > div{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--surface-2)}
+.opg span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.opg b{font-family:var(--f-display);font-size:28px;line-height:1.1}
+.opg i{display:block;font-style:normal;font-size:12.5px;color:var(--muted)}
+.dq{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px}
 </style>
 
 <div id="app"></div>
@@ -958,6 +990,11 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
 #print-root .ccf div{padding:1.6mm 2mm}
 #print-root .ccf span{display:block;font-size:6.5pt;letter-spacing:.07em;text-transform:uppercase;color:#5a6b7d}
 #print-root .ccf b{font-family:"Barlow Condensed",sans-serif;font-size:13pt}
+#print-root .ccf i{font-style:normal;font-size:7pt;color:#5a6b7d}
+#print-root .ccf.fl{margin-top:2mm}
+#print-root th .tlaxis i:nth-child(even){display:none}
+#print-root td.tlc,#print-root th.tlc{width:24% !important;padding-left:4mm !important}
+#print-root .rh td,#print-root .rh th{padding-left:1.4mm;padding-right:1.4mm}
 #print-root .cct td{border-bottom:.2mm solid #e2e7ed;font-size:8.5pt;padding:.9mm 2mm}
 #print-root .cct tr.sub td{font-weight:600}
 #print-root .cct tr.tot td{font-weight:700;border-top:.4mm solid #13212f;border-bottom:0}
@@ -2918,6 +2955,8 @@ function reportsHTML(){
       <div class="tablebox"><table class="rp-run"><thead><tr><th>Tender</th><th>Lowered</th><th>Out of water</th><th style="text-align:right">In water</th><th style="text-align:right">Trips</th><th style="text-align:right">Pax out</th><th style="text-align:right">Pax back</th><th>Drivers</th><th>${tlAxis(R) || "Timeline"}</th></tr></thead>
       <tbody>${R.own.map(tenderRow).join("")}${R.shore.map(tenderRow).join("")}</tbody>
       <tfoot><tr><td>Own tenders</td><td></td><td></td><td class="mono num">${hhmm(R.waterOwn)}</td><td class="num">${R.own.reduce((a, r) => a + r.u.tripsOut + r.u.tripsBack, 0)}</td><td class="num">${num(R.own.reduce((a, r) => a + r.u.paxOut, 0))}</td><td class="num">${num(R.own.reduce((a, r) => a + r.u.paxBack, 0))}</td><td></td><td></td></tr></tfoot></table></div></div>
+    ${flowHTML(R)}
+    ${opsHTML(R)}
     ${repCountScreen(R)}
     <div class="rp-sec"><h3>Issues <small>${R.issues.length ? R.issues.length + " reported" : "none reported"}</small></h3>
       ${R.issues.length ? `<div class="rp-iss">${R.issues.map(i => `<div><span class="mono">${fmtT(i.t)}</span><b>${esc(fullName(i.unitName))}</b><div><span class="cat">${esc(i.category)}</span><p>${esc(i.text)}</p>${i.status === "resolved" ? `<div class="res">${i.resolvedAt ? fmtT(i.resolvedAt) + " · " : ""}${esc(i.resolution || "Resolved")}</div>` : ""}</div><span class="status ${i.status}">${i.status}</span></div>`).join("")}</div>` : `<p class="rp-empty">No issues reported on this day.</p>`}</div>
@@ -2960,6 +2999,9 @@ function repHelp(k){
     "Last hoisted": `<p>The last own tender out of the water: <b>${fmtT(st.lastHoisted)}</b>.</p>`,
     "Departure": `<p>The ship's departure time set when the day was opened (Edit day).</p>`,
     "Running hours by boat": `<p>For each boat: when it was lowered and out of the water, and the time in the water in between (h:mm). Lowered again later? The times are added up and marked ×2.</p><p>Shoretenders show their time on service (*), from start to end of service; they are not in the own tenders total.</p><p>The bar shows the day: blue in the water, brown on service, white marks = departures to shore.</p>`,
+    "Passenger flow": `<p><b>Bars</b>: passengers that left in each clock hour, to shore (blue) and back to the ship (orange).</p><p><b>Peak</b>: the most passengers carried in any 60 minutes in a row, with the time it started.</p><p><b>90% ashore by</b>: when 90% of the passengers going ashore had left the ship, the end of the main flow.</p><p><b>Line</b>: people ashore through the day (right scale), from the tender counts, set again at each sync. Between syncs it follows the tender counts, so it can be too high or too low until the next sync: sync about every hour keeps it right.</p><p><b>Dashed lines</b>: Open Tender, recovery and last tender.</p>`,
+    "Boats": `<p>For each boat that made trips:</p><ul><li><b>Avg load</b>: passengers per trip, and as % of the boat’s max load. Green bar 85% or more, grey under 40%.</li><li><b>Empty runs</b>: departures with 0 passengers.</li><li><b>Round trip</b>: from departure at the ship to back at the ship, typical and longest.</li><li><b>Run out · back</b>, <b>at pier</b> (alongside ashore) and <b>at ship</b> (from arrival to the next departure): typical times of that boat.</li><li><b>Speed</b>: run distance of the port ÷ run time, when the distance is set in Ports.</li></ul><p class="hint">Trips logged after the fact are left out of the times.</p>`,
+    "Pontoons": `<p><b>Waiting for a pontoon</b>: time a boat coming back from shore stayed on stand-by at the ship before going alongside a pontoon. Stand-by after lowering or at the start of service is not counted.</p><p><b>Occupied</b>: share of the operating time (first to last departure) with a boat alongside that pontoon, with how many boats went alongside and the typical time each stayed.</p><p class="hint">Long waits with pontoons always occupied mean the pontoons were the limit, not the number of boats.</p>`,
     "Passenger count": `<p><b>To shore − back = difference.</b> If all the counts were right and everyone came back, the difference would be 0.</p><p>Each <b>sync</b> sets the number ashore from the security count (off ship − people on tenders). Its correction shows how far the tender counts had drifted, and the trips since the sync before show where to look.</p><p>A large correction usually means <b>incorrect numbers reported by the tenders</b> or <b>numbers entered incorrectly by the operator</b>. Syncing about every hour keeps each correction small and easy to trace.</p>`};
   modal({title: k, submit: "", body: `<div class="rph">${H[k] || ""}</div>`, onOpen: f => { f.dataset.nofocus = 1; }});
 }
@@ -2986,7 +3028,9 @@ function repKeyEvents(R){ return R.st.log.filter(l => KEY_TYPES.includes(l.e.typ
 /* PDF: page 1 is the day at a glance; the log is added only if asked */
 function reportPrintHTML(R, withLog){
   const d = R.d, {all, list} = repLogRows(R), fn = repFilterNote(), C = repCountCheck(R), sgn = n => (n > 0 ? "+" : n < 0 ? "−" : "±") + num(Math.abs(n));
-  const trow = r => `<tr class="${r.u.kind === "shore" ? "shore" : ""}"><td class="nw"><b>${esc(r.u.full)}</b>${notUsed(r) ? ` <span class="nu">not used</span>` : ""}</td><td class="pm">${fmtT(r.first)}</td><td class="pm">${r.last ? fmtT(r.last) : (r.segs.length ? (r.u.kind === "shore" ? "on service" : "in water") : "—")}</td><td class="pm pn">${hhmm(r.water)}${r.relowered ? " (×" + r.segs.length + ")" : ""}${r.u.kind === "shore" ? "*" : ""}</td><td class="pn">${r.u.tripsOut + r.u.tripsBack}</td><td class="pn">${num(r.u.paxOut)}</td><td class="pn">${num(r.u.paxBack)}</td><td class="dr">${esc(r.drivers.join(", ") || "—")}</td><td class="tlc">${tlHTML(R, r)}</td></tr>`;
+  const OP = dayOps(R), FL = dayFlow(R), withDr = R.rows.some(r => r.drivers.length), opOf = r => OP.boats.find(b => b.r === r);
+  const ldTxt = r => { const b = opOf(r); return b ? `${pc(b.pO)} · ${pc(b.pB)}` : "—"; }, rtTxt = r => { const b = opOf(r); return b && b.round != null ? `${mm(b.round)} · ${mm(b.roundMax)}` : "—"; };
+  const trow = r => `<tr class="${r.u.kind === "shore" ? "shore" : ""}"><td class="nw"><b>${esc(r.u.full)}</b>${notUsed(r) ? ` <span class="nu">not used</span>` : ""}</td><td class="pm">${fmtT(r.first)}</td><td class="pm">${r.last ? fmtT(r.last) : (r.segs.length ? (r.u.kind === "shore" ? "on service" : "in water") : "—")}</td><td class="pm pn">${hhmm(r.water)}${r.relowered ? " (×" + r.segs.length + ")" : ""}${r.u.kind === "shore" ? "*" : ""}</td><td class="pn">${r.u.tripsOut + r.u.tripsBack}</td><td class="pn">${num(r.u.paxOut)}</td><td class="pn">${num(r.u.paxBack)}</td><td class="pn nw">${ldTxt(r)}</td><td class="pn">${(opOf(r) || {}).empty || "—"}</td><td class="pm pn nw">${rtTxt(r)}</td>${withDr ? `<td class="dr">${esc(r.drivers.join(", ") || "—")}</td>` : ""}<td class="tlc">${tlHTML(R, r)}</td></tr>`;
   const tl = R.rows.length && R.t0 != null ? `<div class="tlw"><div class="lg"><span><em></em>In the water</span>${R.shore.length ? `<span><em class="s"></em>Shoretender on service</span>` : ""}<span><em class="t"></em>Departure to shore</span>${R.rows.some(r => r.flags.length) ? `<span><em class="f"></em>Status reported</span>` : ""}${R.shore.length ? `<span>* Shoretenders: time on service, not in the own tenders total</span>` : ""}</div></div>` : "";
   const keys = repKeyEvents(R);
   const count = `<div class="cc"><div class="ccf"><div><span>To shore</span><b>${num(R.st.paxOut)}</b></div><div><span>Back</span><b>${num(R.st.paxBack)}</b></div><div><span>Difference</span><b>${num(C.diff)}</b></div><div><span>Syncs (${C.syncs.length})</span><b>${sgn(C.corr)}</b></div><div><span>Ashore end</span><b>${num(C.end)}</b></div></div>
@@ -2994,14 +3038,15 @@ function reportPrintHTML(R, withLog){
     <p class="fnote">${C.diff === 0 && C.corr === 0 ? "Tender counts match: nobody left unaccounted." : `Tender counts were ${num(Math.abs(C.diff - C.end))} ${C.diff - C.end > 0 ? "above" : "below"} the off-ship count; the syncs corrected it. The difference may come from incorrect counts reported by the tenders or from numbers entered incorrectly by the operator.`}</p></div></div>`;
   return `<div class="pb"><div class="l"><small>Tendering Operations · Day report</small><b>${esc(CONFIG.shipName)}</b></div>
       <div class="r"><h1>${esc(d.port)}</h1><span>${fmtDate(d.date)} · ship’s time ${tzLabel(TZ ?? devOff())}${d.status === "open" ? " · in progress" : ""}</span></div></div>
-    <div class="kp">${kpiCells(R).map(([k, v, x]) => `<div><span>${k}</span><b>${v}</b>${x && k === "Round trip" ? `<i class="kx">${x.replace(/ · /g, "<br>")}</i>` : ""}</div>`).join("")}</div>
+    <div class="kp">${kpiCells(R).map(([k, v, x]) => `<div><span>${k}</span><b>${v}</b>${x && k === "Round trip" ? `<i class="kx">${x.replace(/ at pier/, " pier").replace(/ at ship/, " ship")}</i>` : ""}</div>`).join("")}</div>
     <div class="tm">${timesCells(R).map(([k, v, x, late]) => `<div class="${late ? "late" : ""}"><span>${k}</span><b>${esc(v)}</b> ${x}</div>`).join("")}</div>
     ${(V => V ? `<p class="fnote">${speedTxt(V)} (pier to pier, from the logged run times).</p>` : "")(daySpeed(d, dayLegs(R.st)))}
     <h2>Running hours <small>time in the water, from lowered to out of the water</small></h2>
-    <table class="rh"><thead><tr><th>Tender</th><th>Lowered</th><th>Out of water</th><th class="pn">In water</th><th class="pn">Trips</th><th class="pn">Pax out</th><th class="pn">Pax back</th><th>Drivers</th><th class="tlc">${tlAxis(R)}</th></tr></thead>
+    <table class="rh"><thead><tr><th>Tender</th><th>Lowered</th><th>Out of water</th><th class="pn">In water</th><th class="pn">Trips</th><th class="pn">Pax out</th><th class="pn">Pax back</th><th class="pn">Load out · back</th><th class="pn">Empty</th><th class="pn">Round trip</th>${withDr ? "<th>Drivers</th>" : ""}<th class="tlc">${tlAxis(R)}</th></tr></thead>
       <tbody>${R.own.map(trow).join("")}${R.shore.map(trow).join("")}</tbody>
-      <tfoot><tr><td class="nw">Own tenders</td><td></td><td></td><td class="pm pn">${hhmm(R.waterOwn)}</td><td class="pn">${R.own.reduce((a, r) => a + r.u.tripsOut + r.u.tripsBack, 0)}</td><td class="pn">${num(R.own.reduce((a, r) => a + r.u.paxOut, 0))}</td><td class="pn">${num(R.own.reduce((a, r) => a + r.u.paxBack, 0))}</td><td></td><td></td></tr></tfoot></table>
+      <tfoot><tr><td class="nw">Own tenders</td><td></td><td></td><td class="pm pn">${hhmm(R.waterOwn)}</td><td class="pn">${R.own.reduce((a, r) => a + r.u.tripsOut + r.u.tripsBack, 0)}</td><td class="pn">${num(R.own.reduce((a, r) => a + r.u.paxOut, 0))}</td><td class="pn">${num(R.own.reduce((a, r) => a + r.u.paxBack, 0))}</td><td></td><td></td><td></td>${withDr ? "<td></td>" : ""}<td></td></tr></tfoot></table>
     ${tl}
+    ${FL ? `<div class="ccf fl"><div><span>Peak to shore</span><b>${num(FL.peakOut.n)}</b> <i>pax/h · ${FL.peakOut.t ? fmtT(FL.peakOut.t) + "–" + fmtT(FL.peakOut.t + 3600e3) : ""}</i></div><div><span>Peak back</span><b>${num(FL.peakBack.n)}</b> <i>pax/h · ${FL.peakBack.t ? fmtT(FL.peakBack.t) + "–" + fmtT(FL.peakBack.t + 3600e3) : ""}</i></div><div><span>90% ashore by</span><b>${FL.t90 ? fmtT(FL.t90) : "—"}</b></div><div><span>Most ashore</span><b>${num(FL.maxAsh)}</b></div><div><span>Wait for a pontoon</span><b>${mm(OP.waitAvg)}</b> <i>max ${mm(OP.waitMax)}</i></div></div>` : ""}
     <div class="two-c"><div><h2>Passenger count</h2>${count}</div>
       <div><h2>Key moments</h2>${keys.length ? `<table class="ke"><tbody>${keys.map(l => `<tr class="k-${l.kind}"><td class="pm">${fmtT(l.e.t)}</td><td>${l.unitName && l.unitName !== "—" ? `<b>${esc(l.unitName)}</b> ` : ""}${esc(l.text.replace(/ · not in service$/, "").replace(/ \(count was.*$/, ""))}</td></tr>`).join("")}</tbody></table>` : `<p class="none">No Open Tender, technical issues, PVI/PDI or emergencies.</p>`}
         <h2>Issues <small>${R.issues.length ? R.issues.length + " reported" : "none reported"}</small></h2>
@@ -3079,7 +3124,16 @@ function repXLSX(){
   const iss = [["Date", "Time", "Tender", "Category", "Description", "Status", "Resolved at", "What was done"],
     ...R.issues.map(i => [ymd(i.t), fmtT(i.t), fullName(i.unitName), i.category, i.text, i.status, i.resolvedAt ? fmtT(i.resolvedAt) : "", i.resolution || ""])];
   const log = [["Date", "Time", "Unit", "Type", "Event", "Pax", "Driver"], ...list.map(l => [ymd(l.e.t), fmtT(l.e.t), fullName(l.unitName), (REP_KINDS.find(k => k[0] === repKind(l)) || ["", ""])[1], l.text, typeof l.pax === "number" ? l.pax : (l.pax || ""), l.driver || ""])];
-  const blob = xlsxBlob([{name:"Summary", rows:sum, header:false, bold:[0], widths:[28, 40]}, {name:"Running hours", rows:run, bold:[run.length - 1], widths:[16, 13, 10, 12, 14, 14, 13, 13, 13, 12, 10, 30, 20]},
+  const OP = dayOps(R), FL = dayFlow(R), r0 = v => v == null ? "" : Math.round(v);
+  if (FL) sum.splice(sum.length - 2, 0, ["", ""], ["Peak to shore (pax in 60 min)", FL.peakOut.n], ["Peak to shore from", FL.peakOut.t ? fmtT(FL.peakOut.t) : ""], ["Peak back (pax in 60 min)", FL.peakBack.n], ["Peak back from", FL.peakBack.t ? fmtT(FL.peakBack.t) : ""], ["90% ashore by", FL.t90 ? fmtT(FL.t90) : ""], ["Most people ashore", FL.maxAsh],
+    ["Wait for a pontoon, average (min)", r0(OP.waitAvg)], ["Wait for a pontoon, longest (min)", r0(OP.waitMax)], ...OP.pon.map(P => [`${P.k === "FWD" ? "Forward" : "Midship"} pontoon occupied (%)`, r0(P.occ)]),
+    ["Syncs", OP.quality.syncs], ["Longest time without a sync", OP.quality.gap ? `${fmtDur(OP.quality.gap.ms / 60000)} (${fmtT(OP.quality.gap.a)}–${fmtT(OP.quality.gap.b)})` : ""], ["Trips logged after the fact", OP.quality.afterFact]);
+  const V = daySpeed(d, dayLegs(st));
+  const boatsX = [["Boat", "Type", "Max load", "Trips to shore", "Trips back", "Avg load to shore", "% of max", "Avg load back", "% of max", "Empty runs", "Round trip avg (min)", "Round trip max (min)", "Run to shore (min)", "Run back (min)", ...(V ? ["Speed to shore (kn)"] : []), "At pier (min)", "At ship (min)"],
+    ...OP.boats.map(b => [b.r.u.full, b.r.u.kind === "shore" ? "Shoretender" : "Own tender", b.cap || "", b.outN, b.backN, r0(b.avgO), r0(b.pO), r0(b.avgB), r0(b.pB), b.empty, r0(b.round), r0(b.roundMax), r0(b.out), r0(b.back), ...(V ? [b.out ? Math.round(kn(V.nm, b.out) * 10) / 10 : ""] : []), r0(b.pier), r0(b.ship)])];
+  const hoursX = [["Hour", "Pax to shore", "Pax back", "Boats in service", "Could lift", "Carried", "Use of the fleet (%)"], ...(FL ? FL.bins.map(bn => { const h = OP.hours.find(x => x.h === bn.h) || {}; return [pad(bn.h) + ":00", bn.out, bn.back, h.boats ?? "", h.lift ?? "", h.carried ?? "", r0(h.pct)]; }) : [])];
+  const blob = xlsxBlob([{name:"Summary", rows:sum, header:false, bold:[0], widths:[34, 40]}, {name:"Running hours", rows:run, bold:[run.length - 1], widths:[16, 13, 10, 12, 14, 14, 13, 13, 13, 12, 10, 30, 20]},
+    {name:"Boats", rows:boatsX, widths:[16, 13, 9, 9, 9, 10, 9, 10, 9, 9, 12, 12, 11, 11, 11, 10, 10]}, {name:"Pax per hour", rows:hoursX, widths:[8, 12, 10, 10, 10, 10, 14]},
     {name:"Issues", rows:iss, widths:[11, 7, 12, 20, 60, 10, 11, 50]}, {name: fn ? "Log (filtered)" : "Log", rows:log, widths:[11, 7, 12, 13, 70, 6, 16]}]);
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = repFile(d, "xlsx");
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
@@ -3359,7 +3413,7 @@ const pband = (small, title, sub) => `<div class="pb"><div class="l"><small>${sm
 function prPDF(){
   const P = periodData(); if (!P.F.length) return; const sgn = n => (n > 0 ? "+" : n < 0 ? "−" : "±") + num(Math.abs(n));
   const html = `${pband("Tendering Operations · Period report", rangeLabel(P.range, P.list), `${P.F.length} tender day${P.F.length === 1 ? "" : "s"} · ${P.ports.map(esc).join(", ")}`)}
-    <div class="kp">${prKpis(P).map(([k, v, x]) => `<div><span>${k}</span><b>${v}</b>${x && k === "Round trip" ? `<i class="kx">${x.replace(/ · /g, "<br>")}</i>` : ""}</div>`).join("")}</div>
+    <div class="kp">${prKpis(P).map(([k, v, x]) => `<div><span>${k}</span><b>${v}</b>${x && k === "Round trip" ? `<i class="kx">${x.replace(/ at pier/, " pier").replace(/ at ship/, " ship")}</i>` : ""}</div>`).join("")}</div>
     <h2>Tender days</h2><table><thead><tr><th>Date</th><th>Port</th><th class="pn">Pax to shore</th><th class="pn">Trips</th><th class="pn">Round trip</th><th class="pn">Running h</th><th class="pn">Shoretenders</th><th class="pn">Sync corr.</th><th class="pn">Issues</th></tr></thead>
       <tbody>${P.list.map(d => { const f = prFacts(d); return f ? `<tr><td class="nw">${fmtDate(d.date)}</td><td>${esc(d.port)}</td><td class="pn">${num(f.paxOut)}</td><td class="pn">${f.trips}</td><td class="pm pn">${m0(legMed(f.round))}</td><td class="pm pn">${hhmm(f.water)}</td><td class="pn">${f.shore.filter(x => x.trips).length || "—"}</td><td class="pn">${f.syncs ? sgn(f.corr) : "—"}</td><td class="pn">${f.issues || "—"}</td></tr>` : ""; }).join("")}</tbody>
       <tfoot><tr><td>Total</td><td></td><td class="pn">${num(P.pax)}</td><td class="pn">${num(P.trips)}</td><td class="pm pn">${m0(P.G.round)}</td><td class="pm pn">${hhmm(P.water)}</td><td></td><td class="pn">${sgn(P.corr)}</td><td class="pn">${P.issues.length || "—"}</td></tr></tfoot></table>
@@ -3433,6 +3487,125 @@ const kn = (nm, min) => nm && min ? nm / (min / 60) : null;
 const kn1 = v => v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1);
 function daySpeed(d, G){ const P = portOf(d.port, d.portId), nm = P && P.distNm; if (!nm) return null; return {nm, out: kn(nm, G.out), back: kn(nm, G.back)}; }
 const speedTxt = V => V ? `Tender run ${kn1(V.nm)} nm · average speed ${kn1(V.out)} kn to shore, ${kn1(V.back)} kn back` : "";
+
+
+/* ---------------- passenger flow through the day ---------------- */
+function dayFlow(R){
+  const st = R.st, L = st.log, deps = L.filter(l => l.e.type === "depart"), H = 3600e3;
+  if (!deps.length) return null;
+  const hourOf = t => { const s = fmtT(t); return +s.slice(0, 2); };
+  const t0 = Math.floor(deps[0].e.t / H) * H, t1 = Math.ceil((deps[deps.length - 1].e.t + 1) / H) * H, bins = [];
+  for (let t = t0; t < t1; t += H) bins.push({t, h: hourOf(t), out: 0, back: 0});
+  deps.forEach(l => { const b = bins[Math.floor((l.e.t - t0) / H)]; if (b) b[l.e.dir === "shore" ? "out" : "back"] += +l.e.pax || 0; });
+  const peak = dir => { let best = {n:0, t:null}; const D = deps.filter(l => l.e.dir === dir);
+    D.forEach(a => { const n = D.filter(b => b.e.t >= a.e.t && b.e.t < a.e.t + H).reduce((q, b) => q + (+b.e.pax || 0), 0); if (n > best.n) best = {n, t:a.e.t}; }); return best; };
+  const totOut = deps.filter(l => l.e.dir === "shore").reduce((q, l) => q + (+l.e.pax || 0), 0); let c = 0, t90 = null;
+  for (const l of deps) if (l.e.dir === "shore"){ c += +l.e.pax || 0; if (c >= .9 * totOut){ t90 = l.e.t; break; } }
+  /* people ashore through the day: landed − picked up, set again by each sync */
+  let ash = 0; const line = [{t: t0, v: 0}];
+  L.forEach(l => { const e = l.e;
+    if (e.type === "arrive" && e.at === "shore" && l.pax) ash += +l.pax;
+    else if (e.type === "depart" && e.dir === "ship") ash = Math.max(0, ash - (+e.pax || 0));
+    else if (e.type === "sync" && l.meta) ash = l.meta.now; else return;
+    line.push({t: e.t, v: ash}); });
+  const marks = [];
+  L.forEach(l => { const e = l.e; if (e.type === "recovery" && e.on) marks.push({t:e.t, k:"Recovery"}); if (e.type === "opentender" && e.on) marks.push({t:e.t, k:"Open Tender"}); if (l.kind === "last") marks.push({t:e.t, k:"Last tender"}); });
+  if (R.dt && R.dt.lastTender && !marks.some(m => m.k === "Last tender")) marks.push({t: R.dt.lastTender.ms, k:"Last tender (planned)", planned:true});
+  return {bins, t0, t1, peakOut: peak("shore"), peakBack: peak("ship"), t90, line, maxAsh: Math.max(1, ...line.map(x => x.v)), marks};
+}
+function flowSVG(F){
+  const W = 1000, Hh = 250, pl = 46, pr = 52, pt = 14, pb = 30, iw = W - pl - pr, ih = Hh - pt - pb, span = F.t1 - F.t0;
+  const X = t => pl + (t - F.t0) / span * iw, maxB = Math.max(1, ...F.bins.map(b => Math.max(b.out, b.back)));
+  const stepB = maxB > 1500 ? 500 : maxB > 600 ? 250 : maxB > 250 ? 100 : 50, topB = Math.ceil(maxB / stepB) * stepB, Yb = v => pt + ih - v / topB * ih;
+  const stepA = F.maxAsh > 3000 ? 1000 : F.maxAsh > 1200 ? 500 : 250, topA = Math.ceil(F.maxAsh / stepA) * stepA, Ya = v => pt + ih - v / topA * ih;
+  const bw = iw / F.bins.length, g = [];
+  for (let v = 0; v <= topB; v += stepB) g.push(`<line x1="${pl}" x2="${W - pr}" y1="${Yb(v)}" y2="${Yb(v)}" class="fg-grid"/><text x="${pl - 6}" y="${Yb(v) + 4}" class="fg-ax" text-anchor="end">${num(v)}</text>`);
+  for (let v = 0; v <= topA; v += stepA) g.push(`<text x="${W - pr + 6}" y="${Ya(v) + 4}" class="fg-ax fg-axa">${num(v)}</text>`);
+  F.bins.forEach((b, i) => { const x = pl + i * bw, w = bw * .36;
+    g.push(`<rect x="${x + bw * .12}" y="${Yb(b.out)}" width="${w}" height="${pt + ih - Yb(b.out)}" class="fg-out"><title>${pad(b.h)}:00 · ${num(b.out)} to shore</title></rect>`);
+    g.push(`<rect x="${x + bw * .52}" y="${Yb(b.back)}" width="${w}" height="${pt + ih - Yb(b.back)}" class="fg-back"><title>${pad(b.h)}:00 · ${num(b.back)} back</title></rect>`);
+    if (b.out) g.push(`<text x="${x + bw * .12 + w / 2}" y="${Yb(b.out) - 4}" class="fg-v" text-anchor="middle">${num(b.out)}</text>`);
+    if (b.back) g.push(`<text x="${x + bw * .52 + w / 2}" y="${Yb(b.back) - 4}" class="fg-v" text-anchor="middle">${num(b.back)}</text>`);
+    g.push(`<text x="${x + bw / 2}" y="${Hh - 10}" class="fg-ax" text-anchor="middle">${pad(b.h)}:00</text>`); });
+  const pts = F.line.filter(p => p.t >= F.t0 && p.t <= F.t1); let d = "";
+  pts.forEach((p, i) => { d += (i ? `H${X(p.t).toFixed(1)}V${Ya(p.v).toFixed(1)}` : `M${X(p.t).toFixed(1)} ${Ya(p.v).toFixed(1)}`); });
+  if (pts.length) d += `H${X(F.t1).toFixed(1)}`;
+  g.push(`<path d="${d}" class="fg-ash"/>`);
+  F.marks.filter(m => m.t >= F.t0 && m.t <= F.t1).sort((a, b) => a.t - b.t).forEach((m, i) => { const x = X(m.t), right = x > W - pr - 170;
+    g.push(`<line x1="${x}" x2="${x}" y1="${pt}" y2="${pt + ih}" class="fg-mk${m.planned ? " pl" : ""}"/><text x="${right ? x - 4 : x + 4}" y="${pt + 10 + (i % 2) * 14}" class="fg-mt${m.planned ? " pl" : ""}" text-anchor="${right ? "end" : "start"}">${esc(m.k)} ${fmtT(m.t)}</text>`); });
+  return `<svg viewBox="0 0 ${W} ${Hh}" class="fgsvg" role="img" aria-label="Passengers per hour and people ashore">${g.join("")}</svg>`;
+}
+function flowHTML(R){
+  const F = dayFlow(R); if (!F) return "";
+  const rng = p => p.t ? `${fmtT(p.t)}–${fmtT(p.t + 3600e3)}` : "";
+  return `<div class="rp-sec"><h3>Passenger flow <small>passengers per hour and people ashore through the day</small>${repQ("Passenger flow", true)}</h3>
+    <div class="rp-times fl"><div><span>Peak to shore</span><b>${num(F.peakOut.n)} pax/h</b><i>${rng(F.peakOut)}</i></div><div><span>Peak back</span><b>${num(F.peakBack.n)} pax/h</b><i>${rng(F.peakBack)}</i></div><div><span>Main flow done (90% ashore)</span><b>${F.t90 ? fmtT(F.t90) : "—"}</b></div><div><span>Most people ashore</span><b>${num(F.maxAsh)}</b></div></div>
+    <div class="fgbox">${flowSVG(F)}<div class="fg-lg"><span><em class="o"></em>To shore</span><span><em class="b"></em>Back to the ship</span><span><em class="a"></em>People ashore (right scale)</span></div></div></div>`;
+}
+
+
+/* ---------------- operations analysis: boats, pontoons, capacity, data quality ---------------- */
+function dayOps(R){
+  const st = R.st, L = st.log, M = 60000, units = {};
+  const U = id => units[id] = units[id] || {legs:{out:[], pier:[], back:[], ship:[], round:[]}, outN:0, outPax:0, backN:0, backPax:0, empty:0, sb:null, pon:null, dS:null, aS:null, dSh:null, aSh:null};
+  const waits = [], pons = {FWD:{n:0, ms:0, stays:[]}, MID:{n:0, ms:0, stays:[]}};
+  const endPon = (u, t) => { if (u.pon){ const P = pons[u.pon.b]; if (P){ const d = t - u.pon.t; P.ms += d; P.n++; if (d >= M) P.stays.push(d / M); } u.pon = null; } };
+  const atPon = (u, b, t) => { endPon(u, t); if (b === "FWD" || b === "MID") u.pon = {b, t}; };
+  let afterFact = 0, fixed = 0;
+  L.forEach((l, i) => { const e = l.e; if (e.fix) fixed++; if (!l.unitId) return; const u = U(l.unitId);
+    if (e.type === "activate" || e.type === "shore_add"){ u.sb = null; atPon(u, e.berth, e.t); }
+    else if (e.type === "berth"){ if (u.sb != null && (e.berth === "FWD" || e.berth === "MID")){ waits.push((e.t - u.sb) / M); u.sb = null; } if (e.berth === "SB") u.sb = null; atPon(u, e.berth, e.t); }
+    else if (e.type === "depart"){ endPon(u, e.t); u.sb = null; const pax = +e.pax || 0; if (!pax) u.empty++;
+      if (e.dir === "shore"){ u.outN++; u.outPax += pax; if (u.aSh != null && !e.fix && e.t - u.aSh < 120 * M) u.legs.ship.push((e.t - u.aSh) / M); u.dS = e.t; }
+      else { u.backN++; u.backPax += pax; if (u.aS != null && !e.fix && e.t - u.aS < 180 * M) u.legs.pier.push((e.t - u.aS) / M); u.dSh = e.t; }
+      const nx = L.slice(i + 1).find(x => x.unitId === l.unitId); if (nx && nx.e.type === "arrive" && nx.e.t - e.t < M) afterFact++; }
+    else if (e.type === "arrive"){
+      if (e.at === "shore"){ if (u.dS != null && !e.fix && e.t - u.dS >= M && e.t - u.dS < 90 * M) u.legs.out.push((e.t - u.dS) / M); u.aS = e.t; }
+      else { if (u.dSh != null && !e.fix && e.t - u.dSh >= M && e.t - u.dSh < 90 * M) u.legs.back.push((e.t - u.dSh) / M);
+        if (u.dS != null && u.dSh != null && u.dSh > u.dS && !e.fix && e.t - u.dS >= 10 * M && e.t - u.dS < 240 * M) u.legs.round.push((e.t - u.dS) / M);
+        u.aSh = e.t; if (e.berth === "SB") u.sb = e.t; atPon(u, e.berth, e.t); } }
+    else if (e.type === "falls" || e.type === "deactivate"){ endPon(u, e.t); u.sb = null; } });
+  const end = L.length ? L[L.length - 1].e.t : 0; Object.values(units).forEach(u => endPon(u, end));
+  const deps = L.filter(l => l.e.type === "depart"), span = deps.length > 1 ? deps[deps.length - 1].e.t - deps[0].e.t : 0;
+  const boats = R.rows.filter(r => r.u.tripsOut + r.u.tripsBack).map(r => { const u = units[r.u.id] || U(r.u.id), cap = r.u.cap || null, avgO = u.outN ? u.outPax / u.outN : null, avgB = u.backN ? u.backPax / u.backN : null;
+    return {r, cap, outN:u.outN, backN:u.backN, avgO, avgB, pO: cap && avgO != null ? avgO / cap * 100 : null, pB: cap && avgB != null ? avgB / cap * 100 : null, empty:u.empty,
+      round: legMed(u.legs.round), roundMax: u.legs.round.length ? Math.max(...u.legs.round) : null, out: legMed(u.legs.out), back: legMed(u.legs.back), pier: legMed(u.legs.pier), ship: legMed(u.legs.ship)}; });
+  /* capacity by hour: seats the boats in service could lift (one cycle each) against passengers carried */
+  const G = dayLegs(st), cyc = G.round != null && G.ship != null ? G.round + G.ship : st.cycleAvg, F = dayFlow(R), hours = [];
+  if (F && cyc) F.bins.forEach(b => { const h0 = b.t, h1 = b.t + 3600e3;
+    const lift = R.rows.reduce((q, r) => q + r.segs.reduce((qq, sg) => { const ov = Math.max(0, Math.min(sg.b, h1) - Math.max(sg.a, h0)); return qq + (r.u.cap || 0) * (ov / M) / cyc; }, 0), 0);
+    const boatsIn = R.rows.filter(r => r.segs.some(sg => sg.a < h1 && sg.b > h0)).length;
+    hours.push({h:b.h, boats:boatsIn, lift: Math.round(lift), carried: b.out + b.back, pct: lift ? (b.out + b.back) / lift * 100 : null}); });
+  const syncs = L.filter(l => l.e.type === "sync").map(l => l.e.t), firstDep = deps.length ? deps[0].e.t : null, lastDep = deps.length ? deps[deps.length - 1].e.t : null;
+  let gap = null; if (firstDep != null){ const pts = [firstDep, ...syncs.filter(t => t > firstDep && t < lastDep), lastDep]; for (let i = 1; i < pts.length; i++){ const g = pts[i] - pts[i - 1]; if (!gap || g > gap.ms) gap = {ms:g, a:pts[i - 1], b:pts[i]}; } }
+  const pon = Object.entries(pons).filter(([, P]) => P.n).map(([k, P]) => ({k, n:P.n, occ: span ? P.ms / span * 100 : null, stay: legMed(P.stays)}));
+  return {boats, waits, waitAvg: waits.length ? waits.reduce((a, b) => a + b, 0) / waits.length : null, waitMax: waits.length ? Math.max(...waits) : null, wait5: waits.filter(w => w > 5).length, pon, hours, cyc,
+    quality: {syncs: syncs.length, gap, afterFact, fixed, entries: L.length}};
+}
+const pc = v => v == null ? "—" : Math.round(v) + "%";
+const mm = v => v == null ? "—" : Math.round(v) + "′";
+function opsHTML(R){
+  const O = dayOps(R); if (!O.boats.length) return "";
+  const V = daySpeed(R.d, dayLegs(R.st)), nm = V && V.nm;
+  const bar = v => v == null ? "" : `<span class="ubar"><i style="width:${Math.min(100, v).toFixed(0)}%" class="${v >= 85 ? "hi" : v < 40 ? "lo" : ""}"></i></span>`;
+  const boats = `<div class="tablebox"><table class="opt"><thead><tr><th>Boat</th><th class="r">Max</th><th class="r">Trips out · back</th><th>Avg load to shore</th><th>Avg load back</th><th class="r">Empty runs</th><th class="r">Round trip avg · max</th><th class="r">Run out · back</th>${nm ? `<th class="r">Speed</th>` : ""}<th class="r">At pier</th><th class="r">At ship</th></tr></thead><tbody>
+    ${O.boats.map(b => `<tr class="${b.r.u.kind === "shore" ? "shore" : ""}"><td><b>${esc(b.r.u.full)}</b></td><td class="num">${b.cap || "—"}</td><td class="num">${b.outN} · ${b.backN}</td>
+      <td class="ul">${b.avgO != null ? `${Math.round(b.avgO)} ${bar(b.pO)} <small>${pc(b.pO)}</small>` : "—"}</td><td class="ul">${b.avgB != null ? `${Math.round(b.avgB)} ${bar(b.pB)} <small>${pc(b.pB)}</small>` : "—"}</td>
+      <td class="num">${b.empty || "—"}</td><td class="num mono">${mm(b.round)} · ${mm(b.roundMax)}</td><td class="num mono">${mm(b.out)} · ${mm(b.back)}</td>${nm ? `<td class="num mono">${b.out ? kn1(kn(nm, b.out)) : "—"}</td>` : ""}<td class="num mono">${mm(b.pier)}</td><td class="num mono">${mm(b.ship)}</td></tr>`).join("")}</tbody></table></div>`;
+  const pon = `<div class="opg"><div><span>Waiting for a pontoon</span><b>${mm(O.waitAvg)}</b><i>average · longest ${mm(O.waitMax)} · ${O.wait5} wait${O.wait5 === 1 ? "" : "s"} over 5′</i></div>
+    ${O.pon.map(P => `<div><span>${P.k === "FWD" ? "Forward" : "Midship"} pontoon</span><b>${pc(P.occ)}</b><i>occupied · ${P.n} boats alongside · ${mm(P.stay)} each</i></div>`).join("")}</div>`;
+  const maxL = Math.max(1, ...O.hours.map(h => Math.max(h.lift, h.carried)));
+  const cap = O.hours.length ? `<div class="tablebox"><table class="opt"><thead><tr><th>Hour</th><th class="r">Boats</th><th class="r">Could lift</th><th class="r">Carried</th><th>Use of the fleet</th></tr></thead><tbody>
+    ${O.hours.map(h => `<tr><td class="mono">${pad(h.h)}:00</td><td class="num">${h.boats}</td><td class="num">${num(h.lift)}</td><td class="num">${num(h.carried)}</td><td class="ul">${bar(h.pct)} <small>${pc(h.pct)}</small></td></tr>`).join("")}</tbody></table></div>
+    <p class="hint" style="margin:0">Could lift = max load of each boat in service × the cycles it could make in that hour (cycle ${mm(O.cyc)}: round trip + time at ship). Low values mean spare boats; near 100% the fleet was the limit.</p>` : "";
+  const Q = O.quality, ql = [`<li><b>${Q.syncs}</b> sync${Q.syncs === 1 ? "" : "s"}${Q.gap ? ` · longest time without a sync <b>${fmtDur(Q.gap.ms / 60000)}</b> (${fmtT(Q.gap.a)}–${fmtT(Q.gap.b)})` : ""}</li>`,
+    `<li><b>${Q.afterFact}</b> trip${Q.afterFact === 1 ? "" : "s"} logged after the fact (departure and arrival within one minute): their times are left out of the run times</li>`,
+    Q.fixed ? `<li><b>${Q.fixed}</b> entries corrected later</li>` : ""].join("");
+  return `<div class="rp-sec"><h3>Boats <small>use of each boat and its times</small>${repQ("Boats", true)}</h3>${boats}</div>
+    <div class="rp-sec"><h3>Pontoons <small>waiting at the ship and use of the pontoons</small>${repQ("Pontoons", true)}</h3>${pon}</div>
+    <div class="rp-sec"><h3>Fleet capacity by hour</h3>${cap}</div>
+    <div class="rp-sec"><h3>Data quality <small>how far the figures of this day can be trusted</small></h3><ul class="dq">${ql}</ul></div>`;
+}
 
 /* ---------------- event wiring ---------------- */
 document.addEventListener("click", e => {
