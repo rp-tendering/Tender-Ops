@@ -1,0 +1,11 @@
+{
+  "name": "tender-ops",
+  "private": true,
+  "description": "Tests for the calculations in index.html (the app itself needs no build).",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "acorn": "^8.15.0"
+  }
+}

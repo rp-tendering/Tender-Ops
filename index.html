@@ -1141,6 +1141,10 @@ function pontoonsOf(day, evs){
   let p = {side: day && day.side || "STBD", FWD: day ? day.fwd !== false : true, MID: day ? day.mid !== false : true};
   return p;
 }
+/* pax on board tenders that have left the ship's side: in transit either way, or waiting at stand-by */
+const paxOnTenders = units => units.filter(u => u.loc === "transit" || (u.loc === "ship" && u.berth === "SB")).reduce((a, u) => a + (u.pax || 0), 0);
+/* security's "off the ship" count includes the pax on tenders: ashore is what is left, never below zero */
+const ashoreFromOff = (off, onT) => Math.max(0, off - onT);
 function compute(day, events){
   const units = {}, order = [];
   const mkUnit = (o) => Object.assign({active:false, loc:"stowed", berth:null, dir:null, pax:0, cap:null, driver:"", note:"", since:null, lowered:null, hoisted:null, tripsOut:0, tripsBack:0, paxOut:0, paxBack:0, lastShipDep:null, flag:null, plan:null, paxTbd:false, depEv:null, paused:false, pauseSince:null, tDepShip:null, tArrShore:null, tDepShore:null, tArrShip:null}, o);
@@ -1233,7 +1237,7 @@ function compute(day, events){
         text = e.status === "ok" ? "Status cleared · back to normal" : `${STATUS[e.status] || e.status}${e.text ? " · " + e.text : ""}`; changes.push(e.t); break;
       case "note": u.note = e.text || ""; text = e.text ? `Note: ${e.text}` : "Note cleared"; break;
       case "sync": { const prev = ashore;
-        if (e.mode === "off"){ const onT = Object.values(units).filter(x => x.loc === "transit" || (x.loc === "ship" && x.berth === "SB")).reduce((a, x) => a + (x.pax || 0), 0); ashore = Math.max(0, +e.value - onT);
+        if (e.mode === "off"){ const onT = paxOnTenders(Object.values(units)); ashore = ashoreFromOff(+e.value, onT);
           const d = ashore - prev; meta = {prev, now:ashore, off:+e.value, onT}; text = `Synced from Off ${num(+e.value)} − ${num(onT)} on tenders = Ashore ${num(ashore)} (count was ${num(prev)}, Δ ${d >= 0 ? "+" : "−"}${num(Math.abs(d))})`; }
         else { ashore = +e.value; const d = ashore - prev; meta = {prev, now:ashore}; text = `Ashore synced to ${num(ashore)} (count was ${num(prev)}, Δ ${d >= 0 ? "+" : "−"}${num(Math.abs(d))})`; }
         break; }
@@ -1243,7 +1247,7 @@ function compute(day, events){
     log.push({e, meta, unitName: u ? u.name : "—", unitId: u ? u.id : null, text, kind, pax, driver: (e.type === "depart" || e.type === "activate") ? (u ? u.driver : "") : (e.type === "driver" ? e.driver : "")});
   }
   const list = order.map(id => units[id]);
-  const onTenders = list.filter(u => u.loc === "transit" || (u.loc === "ship" && u.berth === "SB")).reduce((a,u) => a + u.pax, 0);
+  const onTenders = paxOnTenders(list);
   const total = day ? (+day.total || 0) : 0;
   const occ = {FWD:null, MID:null};
   list.forEach(u => { if (u.active && u.loc === "ship" && (u.berth === "FWD" || u.berth === "MID")) occ[u.berth] = u; });
@@ -1276,14 +1280,14 @@ function dayTimes(day){
   return out;
 }
 const plus1 = (day, k) => { const t = dayTimes(day)[k]; return t && t.next ? `<sup class="p1">+1</sup>` : ""; };
-function estimate(day, st, now){
+function estimate(day, st, now, days = S.data.days){
   const active = st.list.filter(inService);
   const caps = active.map(u => u.cap).filter(Boolean);
   const avgCap = caps.length ? caps.reduce((a,b) => a+b, 0) / caps.length : null;
   // round trip: today's logged average → previous tender day's average → 30 min default
   let cycle = st.cycleAvg, cycleSrc = "today";
   if (cycle == null){
-    const prev = (S.data.days || []).find(d => d.id !== day.id && d.summary && d.summary.cycleAvg);
+    const prev = (days || []).find(d => d.id !== day.id && d.summary && d.summary.cycleAvg);
     if (day.estRun > 0){ cycle = 2 * day.estRun + 10; cycleSrc = "estimate"; }
     else if (prev){ cycle = prev.summary.cycleAvg; cycleSrc = "prev:" + prev.port; } else { cycle = 30; cycleSrc = "default"; }
   }
@@ -2420,7 +2424,7 @@ function syncModal(){
       const box = f.querySelector("#mMode"), inp = f.querySelector("#mV");
       const upd = () => { const off = box.dataset.val === "off", v = inp.value === "" ? null : Math.round(+inp.value);
         f.querySelector("#mLbl").textContent = off ? "Off the ship (security)" : "Ashore (official)";
-        const res = v == null ? null : off ? Math.max(0, v - onT) : v;
+        const res = v == null ? null : off ? ashoreFromOff(v, onT) : v;
         f.querySelector("#mCalc").innerHTML = (off ? `<div><span>Off</span><b>${v == null ? "—" : num(v)}</b></div><div><span>− On tenders</span><b>${num(onT)}</b></div>` : "") +
           `<div><span>= Ashore</span><b style="color:var(--accent)">${res == null ? "—" : num(res)}</b></div><div><span>Tender count now</span><b>${num(ST.ashore)}</b></div>`;
         f.querySelector("#mWarn").innerHTML = off && v != null && v < onT ? `<div class="warnbox">Lower than the ${num(onT)} pax on tenders. Check the number.</div>` : ""; };
@@ -2429,7 +2433,7 @@ function syncModal(){
     },
     onSubmit: f => { const v = f.querySelector("#mV").value; if (v === "" || +v < 0){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number.</div>`; return false; }
       const mode = f.querySelector("#mMode").dataset.val, val = Math.round(+v);
-      addEv("sync", null, mode === "off" ? {mode:"off", value: val} : {value: val}, readTime(f, "mT", day().date), mode === "off" ? `Off ${num(val)} − ${num(onT)} on tenders → Ashore ${num(Math.max(0, val - onT))}` : `Ashore synced to ${num(val)}`); }});
+      addEv("sync", null, mode === "off" ? {mode:"off", value: val} : {value: val}, readTime(f, "mT", day().date), mode === "off" ? `Off ${num(val)} − ${num(onT)} on tenders → Ashore ${num(ashoreFromOff(val, onT))}` : `Ashore synced to ${num(val)}`); }});
 }
 function dayModal(existing, opts){
   const o = opts || {}, mode = o.plan ? "plan" : existing && existing.status === "planned" ? "openPlan" : existing ? "edit" : "new";
@@ -3408,6 +3412,11 @@ function prLoad(list){
   if (S.prLoading) return; const need = list.filter(d => !prLive(d) && !S.pFacts[d.id] && !(S.pFail || {})[d.id]); if (!need.length) return;
   S.prLoading = true; (async () => { for (const d of need){ try { S.pFacts[d.id] = periodFactsOf(d, await S.store.getEvents(d.id)); } catch(e){ (S.pFail = S.pFail || {})[d.id] = 1; } } S.prLoading = false; if (S.view === "reports" && S.rep.mode === "period") render(); })();
 }
+/* period report totals, summed over the facts of each tender day */
+function periodTotals(F){
+  const sum = k => F.reduce((q, f) => q + f[k], 0);
+  return {pax: sum("paxOut"), paxBack: sum("paxBack"), trips: sum("trips"), water: sum("water"), corr: sum("corr"), incidents: sum("incidents")};
+}
 function periodData(){
   const [a, b] = prRange(), list = (S.data.days || []).filter(d => d.date >= a && d.date <= b).sort((x, y) => (y.date || "").localeCompare(x.date || ""));
   prLoad(list);
@@ -3416,10 +3425,11 @@ function periodData(){
     issues: (S.data.issues || []).filter(i => i.unitName === "T" + t.num && ymd(i.t) >= a && ymd(i.t) <= b).length, open: (S.data.issues || []).filter(i => i.unitName === "T" + t.num && i.status === "open").length}));
   const shore = {}; F.forEach(f => f.shore.forEach(x => { const k = x.name.toLowerCase(), o = shore[k] = shore[k] || {name:x.name, cap:x.cap, days:0, trips:0}; o.days++; o.trips += x.trips; o.cap = x.cap || o.cap; }));
   const issues = (S.data.issues || []).filter(i => ymd(i.t) >= a && ymd(i.t) <= b).sort((x, y) => y.t - x.t);
+  const T = periodTotals(F);
   return {range:[a, b], list, F, loading: F.length < list.length, ports:[...new Set(F.map(f => f.port))],
-    pax: F.reduce((q, f) => q + f.paxOut, 0), paxBack: F.reduce((q, f) => q + f.paxBack, 0), trips: F.reduce((q, f) => q + f.trips, 0), water: F.reduce((q, f) => q + f.water, 0),
+    pax: T.pax, paxBack: T.paxBack, trips: T.trips, water: T.water,
     G: {round: legMed(cat("round")), out: legMed(cat("out")), pier: legMed(cat("pier")), back: legMed(cat("back")), ship: legMed(cat("ship"))},
-    tenders, shore: Object.values(shore).sort((x, y) => y.days - x.days || x.name.localeCompare(y.name)), issues, corr: F.reduce((q, f) => q + f.corr, 0), incidents: F.reduce((q, f) => q + f.incidents, 0)};
+    tenders, shore: Object.values(shore).sort((x, y) => y.days - x.days || x.name.localeCompare(y.name)), issues, corr: T.corr, incidents: T.incidents};
 }
 function prChips(){ const P = [["7","7 days"],["30","30 days"],["90","90 days"],["all","All"],["custom","Dates"]];
   return `<div class="rp-flt"><span class="lbl">Period</span>${P.map(([v, l]) => `<button class="fchip" data-act="pr-per" data-v="${v}" aria-pressed="${S.pr.per === v}">${l}</button>`).join("")}
@@ -3551,7 +3561,7 @@ function dayFlow(R){
     else if (e.type === "sync" && l.meta) ash = l.meta.now; else return;
     line.push({t: e.t, v: ash}); });
   const marks = [];
-  L.forEach(l => { const e = l.e; if (e.type === "recovery" && e.on) marks.push({t:e.t, k:"Recovery"}); if (e.type === "opentender" && e.on) marks.push({t:e.t, k:"Open Tender"}); if (e.type === "toursback" && e.on) marks.push({t:e.t, k:"Tours back"}); if (l.kind === "last") marks.push({t:e.t, k:"Last tender"}); });
+  L.forEach(l => { const e = l.e; if (e.type === "opentender" && e.on) marks.push({t:e.t, k:"Open Tender"}); if (e.type === "toursback" && e.on) marks.push({t:e.t, k:"Tours back"}); if (l.kind === "last") marks.push({t:e.t, k:"Last tender"}); });
   if (R.dt && R.dt.lastTender && !marks.some(m => m.k === "Last tender")) marks.push({t: R.dt.lastTender.ms, k:"Last tender (planned)", planned:true});
   return {bins, t0, t1, peakOut: peak("shore"), peakBack: peak("ship"), t90, line, maxAsh: Math.max(1, ...line.map(x => x.v)), marks};
 }
