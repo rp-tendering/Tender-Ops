@@ -167,6 +167,7 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .otbtn{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
 .chip.ot{background:var(--ok);color:#fff;border-color:var(--ok)}
 .chip.role.d-hotel{background:var(--ht);border-color:var(--ht)} .chip.role.d-tech{background:var(--tc);border-color:var(--tc)}
+.chip.role.d-shore{background:#2a9d8f;border-color:#2a9d8f} .chip.role.d-admin{background:#13212f;border-color:#e4570f;box-shadow:inset 0 0 0 1px #e4570f}
 .badge.warnb{background:var(--crit);color:#fff}
 .badge{font-style:normal;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:0 6px;font-size:12px;font-family:var(--f-body);font-weight:700;margin-left:2px}
 .chat .panel-head .hint{font-size:13.5px;color:var(--muted)}
@@ -179,7 +180,7 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .msg .rk{font-size:11.5px;font-weight:700;letter-spacing:.03em;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)} .msg .mt{margin-left:auto;color:var(--muted);font-size:11.5px}
 .msg p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .dept{font-size:10.5px;font-weight:700;letter-spacing:.08em;padding:1px 6px;border-radius:4px;color:#fff;background:var(--dk)}
-.dept.d-hotel{background:var(--ht)} .dept.d-tech{background:var(--tc)}
+.dept.d-hotel{background:var(--ht)} .dept.d-tech{background:var(--tc)} .dept.d-shore{background:#2a9d8f} .dept.d-admin{background:#13212f}
 .msep{align-self:center;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;padding:4px 0}
 .mlist.hist{max-height:420px;min-height:0}
 .bh{margin:6px 0 0;font-family:var(--f-display);font-size:20px}
@@ -455,7 +456,7 @@ tr.k-lower td,tr.k-hoist td{background:color-mix(in srgb,var(--accent) 8%,transp
 .backup{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)} .row-btns{display:flex;gap:8px;flex-wrap:wrap}
 .onlc{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .onlc div{display:flex;flex-direction:column;align-items:center;padding:14px 8px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);border-top:4px solid var(--c,var(--muted))}
-.onlc .d-deck{--c:var(--dk)} .onlc .d-hotel{--c:var(--ht)} .onlc .d-tech{--c:var(--tc)}
+.onlc .d-deck{--c:var(--dk)} .onlc .d-hotel{--c:var(--ht)} .onlc .d-tech{--c:var(--tc)} .onlc .d-shore{--c:#2a9d8f} .onlc .d-admin{--c:#e4570f}
 .onlc b{font-family:var(--f-display);font-size:34px;line-height:1;color:var(--c)} .onlc span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
 .kv .wide{grid-column:1/-1}
 .kv b{font-family:var(--f-display);font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
@@ -1029,7 +1030,7 @@ const CONFIG = {
     messagingSenderId: "852203755618",
     appId: "1:852203755618:web:412e12fcc24a63e7ab993b"
   },
-  accounts: { deck: "rpdeck@tender-ops.app", hotel: "rphotel@tender-ops.app", tech: "rptech@tender-ops.app" },
+  accounts: { deck: "rpdeck@tender-ops.app", hotel: "rphotel@tender-ops.app", tech: "rptech@tender-ops.app", shore: "rpshore@tender-ops.app", admin: "rpadmin@tender-ops.app" },
   shipName: "Royal Princess"
 };
 
@@ -1501,7 +1502,7 @@ async function createFirebaseStore(){
     unsubs.push(fs.collection("issues").orderBy("t","desc").limit(1000).onSnapshot(s => { issues = s.docs.map(d => d.data()); emit(); }, fail));
     unsubs.push(fs.collection("ports").onSnapshot(s => { ports = s.docs.map(d => d.data()); portsOK = true; emit(); }, () => { portsOK = false; emit(); }));
     unsubs.push(fs.collection("presence").onSnapshot(s => { presence = s.docs.map(d => d.data()); emit(); }, () => {}));
-    unsubs.push(fs.collection("feedback").orderBy("t","desc").limit(300).onSnapshot(s => { feedback = s.docs.map(d => d.data()); emit(); }, fail));
+    unsubs.push(fs.collection("feedback").orderBy("t","desc").limit(300).onSnapshot(s => { feedback = s.docs.map(d => d.data()); emit(); }, () => { feedback = []; emit(); }));
     unsubs.push(fs.collection("messages").orderBy("t","desc").limit(300).onSnapshot(s => { messages = s.docs.map(d => d.data()).reverse(); emit(); }, fail));
   }
   function stop(){ unsubs.forEach(u => u()); unsubs = []; if (unsubEv) unsubEv(); unsubEv = null; curId = null; days = []; events = []; issues = []; messages = []; feedback = []; presence = []; }
@@ -1655,10 +1656,11 @@ function summaryOf(st){
 
 /* ---------------- app state ---------------- */
 const S = {store:null, role:null, data:{days:[], currentDay:null, events:[], issues:[], messages:[], feedback:[], presence:[]}, view:"board", logUnit:"all", issueUnit:"all", issueStatus:"all", hist:null, histEvents:null, recOpen:false};
-const isAdmin = () => S.role === "deck";
-const canIssues = () => S.role === "deck" || S.role === "tech";
-const canOpenTender = () => S.role === "deck" || S.role === "hotel";
-const DEPT = {deck:"DECK", hotel:"HOTEL", tech:"TECH"};
+const isAdmin = () => S.role === "deck" || S.role === "admin";
+const isOwner = () => S.role === "admin" || !!CONFIG.standalone;
+const canIssues = () => S.role === "deck" || S.role === "tech" || S.role === "admin";
+const canOpenTender = () => S.role === "deck" || S.role === "hotel" || S.role === "admin";
+const DEPT = {deck:"DECK", hotel:"HOTEL", tech:"TECH", shore:"SHORE", admin:"ADMIN"};
 const VIEWS = CONFIG.standalone ? ["board","log","issues","history","ports","reports"] : ["board","log","issues","chat","feedback","history","ports","reports"];
 let ST = null;
 const BOOT_T = Date.now();
@@ -1705,7 +1707,7 @@ function headerHTML(){
   const tab = (id, label) => `<a href="#${id}" ${S.view === id || (id === "history" && S.view === "reports") ? 'aria-current="page"' : ""}>${label}</a>`;
   const openIssues = d.issues.filter(i => i.status === "open").length;
   const demo = S.store.mode === "demo" && !CONFIG.standalone ? `<div class="demo"><div class="wrap"><span><b>Demo mode</b> · sample data on this device only.</span>
-    <span class="seg" role="group" aria-label="View as">${["deck","hotel","tech"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
+    <span class="seg" role="group" aria-label="View as">${["deck","hotel","tech","shore","admin"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
     <button class="linkish" data-act="demo-reset">Reset sample</button></div></div>` : "";
   return `<header class="top"><div class="wrap">
     <div class="brand">${boatSVG(false)}<div><b>Tendering Operations</b><span>${esc(CONFIG.shipName)} · <i class="credit">made by Erio</i></span></div></div>
@@ -1746,7 +1748,7 @@ function chatHTML(){
   const list = msgs.length ? msgsHTML(msgs) : `<div class="mempty">No messages yet today.</div>`;
   return `<section class="panel chat"><div class="panel-head"><h2>Chat</h2><button class="icon-btn hbtn" data-act="help" data-k="chat" aria-label="Help">?</button>
       <span class="hint">${id ? `Writing as <b>${esc(id.name)}</b>${id.rank ? " · " + esc(id.rank) : ""} · ${DEPT[S.role]}` : `Set your name to write`}</span>
-      <button class="btn small" data-act="chat-id">${id ? "Change" : "Set name"}</button>${isAdmin() && msgs.length ? `<button class="btn small danger" data-act="chat-clear">Clear chat…</button>` : ""}</div>
+      <button class="btn small" data-act="chat-id">${id ? "Change" : "Set name"}</button>${isOwner() && msgs.length ? `<button class="btn small danger" data-act="chat-clear">Clear chat…</button>` : ""}</div>
     <p class="radio">For urgent or safety messages use the radio. Messages may arrive late if the connection drops.</p>
     <div class="mlist" id="mlist">${list}</div>
     <form class="composer" id="composer"><textarea id="chatText" rows="1" maxlength="500" placeholder="${id ? "Message" : "Set your name and rank first"}" ${id ? "" : "disabled"}></textarea><button class="btn primary" type="submit" ${id ? "" : "disabled"}>Send</button></form></section>`;
@@ -1796,26 +1798,29 @@ function identityModal(after){
 }
 
 /* ---------------- presence ---------------- */
-function onlineList(){ const cut = Date.now() - 2.5 * 60000; return (S.data.presence || []).filter(x => x.t > cut); }
-function heartbeat(){ if (!S.role || !S.store || !S.store.savePresence) return; S.store.savePresence({id: deviceId(), dept: DEPT[S.role], t: Date.now()}); }
+function onlineList(){ const cut = Date.now() - 2.5 * 60000; return (S.data.presence || []).filter(x => x.t > cut && String(x.dept).toUpperCase() !== "ADMIN"); }
+function heartbeat(){ if (!S.role || S.role === "admin" || !S.store || !S.store.savePresence) return; S.store.savePresence({id: deviceId(), dept: DEPT[S.role], t: Date.now()}); }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") heartbeat(); });
 setInterval(heartbeat, 60000);
 function onlineModal(){
   const L = onlineList(), n = d => L.filter(x => (x.dept || "").toUpperCase() === d.toUpperCase()).length;
   modal({title:`Online now · ${L.length}`, submit:null,
-    body:`<div class="onlc">${["Deck","Hotel","Tech"].map(d => `<div class="d-${d.toLowerCase()}"><b>${n(d)}</b><span>${d}</span></div>`).join("")}</div>
+    body:`<div class="onlc">${[["Deck","deck"],["Hotel","hotel"],["Tech","tech"],["Shore","shore"],["Admin","admin"]].filter(([d]) => d !== "Admin" || n(d)).map(([d, k]) => `<div class="d-${k}"><b>${n(d)}</b><span>${d === "Shore" ? "Shoreside" : d}</span></div>`).join("")}</div>
     <p class="hint" style="margin:10px 0 0">Devices with the app open in the last 2 minutes.</p>`});
 }
 
 /* ---------------- feedback ---------------- */
 function feedbackHTML(){
+  if (!isOwner()) return `<section class="panel"><div class="panel-head"><h2>Feedback</h2></div>
+    <div class="emptystate" style="padding:28px"><h2 style="margin:0 0 6px">Ideas, problems, requests</h2><p>Anything about the app that could work better. It goes straight to the app administrator; other users don’t see it.</p>
+    <button class="btn primary" data-act="fb-new" style="margin-top:10px">Write feedback</button></div></section>`;
   const list = (S.data.feedback || []).slice().sort((a,b) => (a.status === "done") - (b.status === "done") || b.t - a.t);
   return `<section class="panel"><div class="panel-head"><h2>Feedback</h2><button class="icon-btn hbtn" data-act="help" data-k="feedback" aria-label="Help">?</button>
       <button class="btn primary" data-act="fb-new">Write feedback</button></div>
     <div class="issues">${list.length ? list.map(f => `<div class="issue"><div class="who2"><span class="dept d-${String(f.dept).toLowerCase()}">${esc(f.dept)}</span></div>
       <div class="body"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="cat">${esc(f.kind)}</span><span class="status ${f.status === "done" ? "resolved" : "open"}">${f.status === "done" ? "done" : "new"}</span></div>
         <p>${esc(f.text)}</p><span class="when mono">${esc(f.name || "")}${f.rank ? " · " + esc(f.rank) : ""} · ${dLabel(f.t, {day:"2-digit",month:"short"})} ${fmtT(f.t)}</span></div>
-      ${isAdmin() ? `<div class="side-acts"><button class="btn small" data-act="fb-toggle" data-id="${f.id}">${f.status === "done" ? "Reopen" : "Mark done"}</button></div>` : ""}</div>`).join("")
+      ${isOwner() ? `<div class="side-acts"><button class="btn small" data-act="fb-toggle" data-id="${f.id}">${f.status === "done" ? "Reopen" : "Mark done"}</button></div>` : ""}</div>`).join("")
       : `<div class="emptystate" style="padding:24px"><p>No feedback yet. Ideas, problems and requests about the app go here.</p></div>`}</div></section>`;
 }
 function feedbackModal(){
@@ -1826,7 +1831,7 @@ function feedbackModal(){
       <div class="two"><label class="fld"><span>Name</span><input id="mFn" value="${esc(id.name || "")}"></label><label class="fld"><span>Rank / position</span><input id="mFr" value="${esc(id.rank || "")}"></label></div><div id="mWarn"></div>`,
     onOpen: f => bindChoice(f, "mFk"),
     onSubmit: f => { const text = f.querySelector("#mFt").value.trim(); if (!text){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Write your feedback.</div>`; return false; }
-      S.store.saveFeedback({id:"f" + uid(), t:Date.now(), dept:DEPT[S.role], name:f.querySelector("#mFn").value.trim(), rank:f.querySelector("#mFr").value.trim(), kind:f.querySelector("#mFk").dataset.val, text, status:"new"}); toast("Thanks · feedback sent"); }});
+      S.store.saveFeedback({id:"f" + uid(), t:Date.now(), dept:DEPT[S.role], name:f.querySelector("#mFn").value.trim(), rank:f.querySelector("#mFr").value.trim(), kind:f.querySelector("#mFk").dataset.val, text, status:"new"}); toast("Thanks · sent to the app administrator"); }});
 }
 
 function homeHTML(){
@@ -2030,7 +2035,7 @@ function historyHTML(){
     if (!S.histEvents) return `<section class="panel"><p>Loading…</p></section>`;
     const st = compute(d, S.histEvents);
     return `<section class="panel"><div class="panel-head"><button class="btn" data-act="hist-back">← All days</button><h2>${esc(d.port)} · ${fmtDate(d.date)}</h2>
-      <span class="status ${d.status === "open" ? "open" : "resolved"}">${d.status === "open" ? "In progress" : "Closed"}</span><button class="btn" data-act="csv-hist">Export CSV</button>${isAdmin() ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}</div>
+      <span class="status ${d.status === "open" ? "open" : "resolved"}">${d.status === "open" ? "In progress" : "Closed"}</span><button class="btn" data-act="csv-hist">Export CSV</button>${isOwner() ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}</div>
       <div class="sumgrid">${sumTiles(summaryOf(st))}<div><span>Total (ref)</span><b>${num(d.total)}</b></div></div>
       <div class="tablebox"><table><thead><tr><th>Time</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th></tr></thead><tbody>${logRows(st, {unit:"all", edit:false})}</tbody></table></div>
       <h3 class="bh">Chat</h3>${S.histMsgs && S.histMsgs.length ? `<div class="mlist hist">${msgsHTML(S.histMsgs)}</div>` : `<p class="hint" style="margin:0">No chat messages on this day.</p>`}</section>`;
@@ -2046,7 +2051,7 @@ function historyHTML(){
 function loginHTML(){
   return `<div class="wrap login"><form id="loginForm" autocomplete="on">
     <div style="display:flex;gap:10px;align-items:center">${boatSVG(false).replace('class="boat ', 'style="width:80px" class="boat ')}<h1>Tendering<br>Operations</h1></div>
-    <div class="fld"><span>Access</span><select id="lgRole"><option value="deck">Deck</option><option value="hotel">Hotel</option><option value="tech">Tech</option></select></div>
+    <div class="fld"><span>Access</span><select id="lgRole"><option value="deck">Deck</option><option value="hotel">Hotel</option><option value="tech">Tech</option><option value="shore">Shoreside</option><option value="admin">Admin</option></select></div>
     <div class="fld"><span>Password</span><input id="lgPw" type="password" autocomplete="current-password" required></div>
     <div class="err" id="lgErr" role="alert"></div>
     <button class="btn primary" type="submit">Sign in</button>
@@ -2634,9 +2639,12 @@ function legendModal(){
       <div><span class="sug up">▲ Lower 1 tender</span><p>Demand is close to the lift, trips leave full, or demand is rising fast.</p></div>
       <div><span class="sug down">▼ Can be hoisted</span><p>Shown only after 30 min of low demand and 30 min since the last change, and not in the last 2 h before the last tender. Slow to remove, quick to add.</p></div>
       <h4>Who can do what</h4>
-      <div><b class="lgnum">Deck</b><p>Everything: the board, counts, pontoons, recovery, corrections, day info, issues, chat.</p></div>
+      <div><b class="lgnum">Deck</b><p>Runs the operation: the board, counts, pontoons, recovery, corrections, day info and plans, ports, issues, chat.</p></div>
       <div><b class="lgnum">Hotel</b><p>Sees everything. Declares Open Tender. Uses the chat.</p></div>
-      <div><b class="lgnum">Tech</b><p>Sees everything. Writes and resolves entries in the maintenance log (Tenders → All issues). Uses the chat.</p></div></div>`});
+      <div><b class="lgnum">Tech</b><p>Sees everything. Writes and resolves entries in the maintenance log (Tenders → All issues). Uses the chat.</p></div>
+      <div><b class="lgnum">Shoreside</b><p>Sees everything, live, with reports and exports. Uses the chat. Changes nothing.</p></div>
+      <div><b class="lgnum">Admin</b><p>Everything Deck does, plus: delete days, delete or merge ports, clear the chat, read the feedback.</p></div>
+      <p class="hint" style="margin:6px 0 0">Feedback from every account goes only to Admin.</p></div>`});
 }
 const HELP = {
   log:{t:"Log", b:`<p>Every entry of today’s tender day, newest first: lowerings, departures with pax and driver, arrivals, stand-by, pontoon changes, syncs, recovery, Open Tender, notes, hoisting.</p>
@@ -2651,7 +2659,7 @@ const HELP = {
   ports:{t:"Ports", b:`<p>Every port where a tender day was opened. Ports are added automatically and updated when the day is closed.</p>
     <ul><li>Each port keeps: real run to shore, round trip and time at the pier (from the logged trips), VHF and UHF, shoretenders with their max load, and notes.</li>
     <li>When a day is opened, type the port to find it: <b>Use port data</b> fills VHF, UHF and run. The pontoon side is never filled: it depends on the anchorage and the weather of the day.</li>
-    <li><b>Deck</b>: <b>Edit port</b> changes name, VHF, UHF and notes, or merges two ports written differently. <b>Edit</b> next to Shoretenders adds, removes or corrects them.</li></ul>`},
+    <li><b>Deck</b>: <b>Edit port</b> changes name, VHF, UHF, run distance and notes. <b>Admin</b> can also delete a port or merge two ports written differently. <b>Edit</b> next to Shoretenders adds, removes or corrects them.</li></ul>`},
   issues:{t:"All issues · maintenance log", b:`<p>A permanent record of tender defects and the work done, kept across days.</p>
     <ul><li><b>Report issue</b> (Deck, Tech): boat, category, date, time and what happened. Also from the tender’s card on the Board.</li>
     <li><b>Resolve</b>: write what was done; the time is recorded. <b>Reopen</b> if it comes back.</li>
@@ -2668,7 +2676,7 @@ const HELP = {
   history:{t:"History", b:`<p>Tender days, newest first, with trips, pax to shore and round trip.</p>
     <ul><li>Tap a day to open its <b>report</b>: summary, running hours, passenger count, issues and the full log with filters, with <b>Export Excel</b> and <b>Export PDF</b>. Tap <b>?</b> on any figure for what it means.</li>
     <li><b>Period report</b> puts several days together (7, 30, 90 days, all, or chosen dates), with Excel and PDF.</li>
-    <li><b>Deck</b>: <b>Delete day</b> (in the day’s report) removes a test or duplicate day (type DELETE). Issues are kept.</li></ul>`}
+    <li><b>Admin</b>: <b>Delete day</b> (in the day’s report) removes a test or duplicate day (type DELETE). Issues are kept.</li></ul>`}
 };
 function helpModal(k){ const h = HELP[k]; if (h) modal({title: h.t, submit:null, body:`<div class="helptxt">${h.b}</div>`}); }
 function planModal(u){
@@ -2940,7 +2948,7 @@ function reportsHTML(){
   const d = repDay(), evs = repEvents();
   if (evs == null){ if (!S.rep.loading){ S.rep.loading = true; repLoad(d.id).finally(() => S.rep.loading = false); } }
   const head = `<div class="rp-head"><button class="btn" data-act="rep-back">← History</button><h2>Day report</h2>${repModeSeg()}<select class="f" data-act="rep-day" aria-label="Tender day">${days.map(x => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.port)} · ${fmtDate(x.date)}${x.status === "open" ? " · today" : ""}</option>`).join("")}</select><span class="sp"></span>
-    ${isAdmin() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></div>`;
+    ${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></div>`;
   if (!evs) return `<section class="panel">${head}<p>Loading…</p></section>`;
   const R = reportOf(d, evs), st = R.st;
   const tenderRow = r => `<tr class="${r.u.kind === "shore" ? "shore" : ""}${notUsed(r) ? " unused" : ""}"><td><b>${esc(r.u.full)}</b>${notUsed(r) ? ` <span class="nu">not used</span>` : ""}</td><td class="mono">${fmtT(r.first)}</td><td class="mono">${r.last ? fmtT(r.last) : (r.segs.length ? (r.u.kind === "shore" ? "on service" : "in water") : "—")}</td><td class="mono num">${hhmm(r.water)}${r.relowered ? ` <span class="pill">×${r.segs.length}</span>` : ""}${r.u.kind === "shore" ? `<small class="onsvc">on service</small>` : ""}</td>
@@ -3238,12 +3246,12 @@ function portDetailHTML(){
 function portEditModal(P){
   const nDays = portDays(P).length;
   modal({title:`Edit ${P.name}`, submit:"Save",
-    extra: `<button type="button" class="btn danger" id="mDelPort" style="margin-right:auto">Delete port</button>`,
+    extra: isOwner() ? `<button type="button" class="btn danger" id="mDelPort" style="margin-right:auto">Delete port</button>` : "",
     body:`<label class="fld"><span>Port name</span><input id="mPn" value="${esc(P.name)}"></label>
       <div class="two"><label class="fld"><span>VHF</span><input id="mPv" value="${esc(P.vhf || "")}"></label><label class="fld"><span>UHF</span><input id="mPu" value="${esc(P.uhf || "")}"></label></div>
       <label class="fld"><span>Tender run distance (nm)</span><input id="mPd" type="number" inputmode="decimal" step="0.1" min="0" value="${P.distNm || ""}" placeholder="ship to landing, e.g. 7"></label>
       <div id="mDelWarn"></div><label class="fld"><span>Notes</span><textarea id="mPno" rows="3" placeholder="e.g. Strong current at the pier after 14:00">${esc(P.notes || "")}</textarea></label>
-      ${portsAll().filter(x => x.id !== P.id).length ? `<details class="ua-more"><summary>Merge with another port</summary><p class="hint">Use when the same port was written two ways. Its days and shoretenders move here.</p>
+      ${isOwner() && portsAll().filter(x => x.id !== P.id).length ? `<details class="ua-more"><summary>Merge with another port</summary><p class="hint">Use when the same port was written two ways. Its days and shoretenders move here.</p>
         <select class="f" id="mMerge"><option value="">—</option>${portsAll().filter(x => x.id !== P.id).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select></details>` : ""}`,
     onOpen: f => { f.dataset.nofocus = 1; const b = f.querySelector("#mDelPort"); if (b) b.addEventListener("click", () => {
         if (nDays){ const w = f.querySelector("#mDelWarn"); if (w) w.innerHTML = `<div class="warnbox">${esc(P.name)} still has ${nDays} tender day${nDays > 1 ? "s" : ""} in History. Delete ${nDays > 1 ? "them" : "it"} first (History → open the day → Delete day), or merge this port with another one.</div>`; return; }
@@ -3665,7 +3673,7 @@ document.addEventListener("click", e => {
     case "fb-toggle": { const f = (S.data.feedback || []).find(x => x.id === el.dataset.id); if (f) S.store.saveFeedback({id:f.id, status: f.status === "done" ? "new" : "done"}); break; }
     case "status-ok": addEv("status", u.id, {status:"ok", text:""}, null, `${u.full} back in service`); break;
     case "chat-id": identityModal(); break;
-    case "chat-clear": confirmTyped({title:"Clear today’s chat", word:"CLEAR", button:"Clear chat",
+    case "chat-clear": if (!isOwner()) break; confirmTyped({title:"Clear today’s chat", word:"CLEAR", button:"Clear chat",
         text:`This permanently deletes all ${chatMsgs().length} messages of today’s chat, for everyone. Use it for test messages or messages sent by mistake. This cannot be undone.`,
         onConfirm: () => { S.store.deleteMessages(chatMsgs().map(m => m.id)); toast("Chat cleared"); }}); break;
     case "ot-on": modal({title:"Declare Open Tender", submit:"Declare Open Tender",
@@ -3706,7 +3714,7 @@ document.addEventListener("click", e => {
     case "rep-help": repHelp(el.dataset.k); break;
     case "rep-xlsx": repXLSX(); break;
     case "reset-day": resetDayModal(); break;
-    case "del-day": { const d = S.data.days.find(x => x.id === (S.view === "reports" ? S.rep.id : S.hist)); if (d) deleteDayModal(d); break; }
+    case "del-day": if (!isOwner()) break; { const d = S.data.days.find(x => x.id === (S.view === "reports" ? S.rep.id : S.hist)); if (d) deleteDayModal(d); break; }
     case "backup-export": {
       const blob = new Blob([S.store.exportAll()], {type:"application/json"}), a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = "tendering-ops-backup-" + ymd(Date.now()) + ".json";
