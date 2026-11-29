@@ -1061,7 +1061,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1310,7 +1310,7 @@ function estimate(day, st, now, days = S.data.days){
     r.perUnit = Math.max(1, Math.floor(remain / cycle));                 // full round trips still possible per tender
     r.capNeed = Math.ceil(r.trips / r.perUnit);                            // enough lift for everyone ashore
     r.waitNeed = Math.min(Math.ceil(cycle / r.maxWait), Math.max(2, r.trips)); // a tender at the pier every maxWait min, but never more tenders than there are loads to lift (min 2)
-    r.peak = remain > 90 && A > 2 * r.load * (60 / cycle);                 // more ashore than 2 tenders can lift in an hour: the return peak is still to come
+    r.peak = remain > 90 && A > 2 * r.load * (60 / cycle);                 // more ashore than 2 tenders can carry in an hour: the return peak is still to come
     r.final = remain < cycle;                                              // last round trip: hoisting a tender now saves nothing and leaves late arrivals waiting
     if (r.final) r.capNeed = A <= r.load ? 2 : r.trips + 1;                // final round: one trip each plus a sweep; one load or less ashore = 2 tenders
     const n = r.peak ? active.length : Math.max(r.capNeed, r.waitNeed);
@@ -1380,7 +1380,7 @@ function capHTML(cap, inStats){
   const parts = cap.L.tOut ? `${Math.round(cap.L.tOut)} + ${Math.round(cap.L.pier)} + ${Math.round(cap.L.tIn)} · +${Math.round(cap.L.ship)}′ at ship` : "";
   return `<section class="capbar ${pct >= 90 ? "hi" : pct >= 70 ? "mid" : ""}">
     <div class="cb1"><span class="l">Demand</span><b>${r(cap.dOut)}</b><i>to shore</i><b>${r(cap.dIn)}</b><i>to ship</i><span class="u">pax/h</span></div>
-    <div class="cb2"><span class="l">Lift</span><b>${r(cap.lift)}</b><span class="u">pax/h each way · ${cap.n} boats</span><span class="meter"><span style="width:${pct}%"></span></span></div>
+    <div class="cb2"><span class="l">Capacity</span><b>${r(cap.lift)}</b><span class="u">pax/h each way · ${cap.n} boats</span><span class="meter"><span style="width:${pct}%"></span></span></div>
     <div class="cb3"><span class="l">Round trip</span><b>${cap.L.tOut ? Math.round(cap.L.tOut + cap.L.pier + cap.L.tIn) : Math.round(cap.cycle)}′</b>${parts ? `<span class="u" title="run to shore + at pier + run to ship · then time at the ship before the next departure">${parts}</span>` : ""}</div>
     <div class="cb3"><span class="l">Loads</span><b>${Math.round(cap.fill * 100)}%</b></div>
     <div class="cb3"><span class="l">Boat at pier</span><b>every ${Math.round(cap.headway)}′</b></div>
@@ -1456,9 +1456,9 @@ function statusHTML(day, st, est, lastSync){
         <li>Trips still needed: ${num(est.A)} ÷ ${est.load ?? "—"} → <b>${est.trips ?? "—"}</b></li>
         <li>Cycle (round trip + time at the ship, from one departure to the next): <b>${Math.round(est.cycle)} min</b>, ${cycleTxt}</li>
         <li>Time to last tender ${esc(day.lastTender || "")}: <b>${fmtDur(est.remain)}</b> → each tender can still make <b>${est.perUnit ?? "—"}</b> full cycles</li>
-        <li>For the lift: ${est.final ? `${est.trips} trips + 1 sweep` : `${est.trips ?? "—"} trips ÷ ${est.perUnit ?? "—"} per tender`} → <b>${est.capNeed ?? "—"}</b> tenders</li>
+        <li>To carry everyone ashore: ${est.final ? `${est.trips} trips + 1 sweep` : `${est.trips ?? "—"} trips ÷ ${est.perUnit ?? "—"} per tender`} → <b>${est.capNeed ?? "—"}</b> tenders</li>
         <li>For waiting time: a tender at the pier at least every ${est.maxWait} min (${Math.round(est.cycle)} ÷ ${est.maxWait}), never more than the loads left ashore (min 2) → <b>${est.waitNeed ?? "—"}</b> tenders</li>
-        <li>${est.final ? `Final round (less than one cycle left): one trip per tender plus one sweep for late arrivals → keep the larger figure, <b>${est.needed}</b> of ${est.activeCount}` : est.peak ? `Return peak still to come: more people ashore than 2 tenders can lift in an hour, so keep all <b>${est.activeCount}</b>` : `Keep the larger of the two → <b>${est.neededAll ?? "—"}</b> boats in all`}</li>
+        <li>${est.final ? `Final round (less than one cycle left): one trip per tender plus one sweep for late arrivals → keep the larger figure, <b>${est.needed}</b> of ${est.activeCount}` : est.peak ? `Return peak still to come: more people ashore than 2 tenders can carry in an hour, so keep all <b>${est.activeCount}</b>` : `Keep the larger of the two → <b>${est.neededAll ?? "—"}</b> boats in all`}</li>
         <li>Shoretenders in service: <b>${est.shoreActive || 0}</b>. They stay until the end and their trips are already counted, so our tenders needed = ${est.neededAll ?? "—"} − ${est.shoreActive || 0}${est.reason === "none" ? "" : ", at least one kept for the shore party"} → keep <b>${est.needed ?? "—"}</b> of ${est.activeCount} tenders</li></ol>
         <p class="hint">Advisory: the decision stays with the Bridge.</p>` : ""}
       ${isAdmin() ? `<button class="linkish" data-act="rec-stop">End recovery</button>` : ""}</div>`;
@@ -2670,10 +2670,10 @@ function legendModal(){
       <div><span class="lgchip off">Offline</span><p>Connection lost. Numbers may be out of date; Deck entries sync when the connection returns.</p></div>
       <h4>Capacity bar</h4>
       <div><b class="lgnum">Demand</b><p>Pax moved in the last 30 min, per hour, each way. +25% when most trips leave nearly full (more are waiting than the boats show).</p></div>
-      <div><b class="lgnum">Lift</b><p>What the boats in service can move per hour each way: seats × loads ÷ cycle (round trip + time at the ship). The bar shows demand against lift.</p></div>
+      <div><b class="lgnum">Capacity</b><p>Tender capacity: guests the boats in service can carry per hour each way: max load × fill ÷ cycle (round trip + time at the ship). The bar shows demand against capacity.</p></div>
       <div><b class="lgnum">Round trip</b><p>From departure at the ship until back at the ship: run to shore + time at the pier + run to ship. Time at the ship (boarding, waiting for a pontoon) is shown apart.</p></div>
       <div><b class="lgnum">Loads</b><p>How full the boats leave when busy, against the max load set.</p></div>
-      <div><span class="sug up">▲ Lower 1 tender</span><p>Demand is close to the lift, trips leave full, or demand is rising fast.</p></div>
+      <div><span class="sug up">▲ Lower 1 tender</span><p>Demand is close to the capacity, trips leave full, or demand is rising fast.</p></div>
       <div><span class="sug down">▼ Can be hoisted</span><p>Shown only after 30 min of low demand and 30 min since the last change, and not in the last 2 h before the last tender. Slow to remove, quick to add.</p></div>
       <h4>Who can do what</h4>
       <div><b class="lgnum">Deck</b><p>Runs the operation: the board, counts, pontoons, recovery, corrections, day info and plans, ports, issues, chat.</p></div>
@@ -3181,7 +3181,7 @@ function repXLSX(){
   const V = daySpeed(d, dayLegs(st));
   const boatsX = [["Boat", "Type", "Max load", "Trips to shore", "Trips back", "Avg load to shore", "% of max", "Avg load back", "% of max", "Empty runs", "Round trip avg (min)", "Round trip max (min)", "Run to shore (min)", "Run back (min)", ...(V ? ["Speed to shore (kn)"] : []), "At pier (min)", "At ship (min)"],
     ...OP.boats.map(b => [b.r.u.full, b.r.u.kind === "shore" ? "Shoretender" : "Own tender", b.cap || "", b.outN, b.backN, r0(b.avgO), r0(b.pO), r0(b.avgB), r0(b.pB), b.empty, r0(b.round), r0(b.roundMax), r0(b.out), r0(b.back), ...(V ? [b.out ? Math.round(kn(V.nm, b.out) * 10) / 10 : ""] : []), r0(b.pier), r0(b.ship)])];
-  const hoursX = [["Hour", "Pax to shore", "Pax back", "Boats in service", "Could lift", "Carried", "Use of the fleet (%)"], ...(FL ? FL.bins.map(bn => { const h = OP.hours.find(x => x.h === bn.h) || {}; return [pad(bn.h) + ":00", bn.out, bn.back, h.boats ?? "", h.lift ?? "", h.carried ?? "", r0(h.pct)]; }) : [])];
+  const hoursX = [["Hour", "Pax to shore", "Pax back", "Boats in service", "Tender capacity", "Carried", "Use of the fleet (%)"], ...(FL ? FL.bins.map(bn => { const h = OP.hours.find(x => x.h === bn.h) || {}; return [pad(bn.h) + ":00", bn.out, bn.back, h.boats ?? "", h.lift ?? "", h.carried ?? "", r0(h.pct)]; }) : [])];
   const blob = xlsxBlob([{name:"Summary", rows:sum, header:false, bold:[0], widths:[34, 40]}, {name:"Running hours", rows:run, bold:[run.length - 1], widths:[16, 13, 10, 12, 14, 14, 13, 13, 13, 12, 10, 30, 20]},
     {name:"Boats", rows:boatsX, widths:[16, 13, 9, 9, 9, 10, 9, 10, 9, 9, 12, 12, 11, 11, 11, 10, 10]}, {name:"Pax per hour", rows:hoursX, widths:[8, 12, 10, 10, 10, 10, 14]},
     {name:"Issues", rows:iss, widths:[11, 7, 12, 20, 60, 10, 11, 50]}, {name: fn ? "Log (filtered)" : "Log", rows:log, widths:[11, 7, 12, 13, 70, 6, 16]}]);
@@ -3651,9 +3651,9 @@ function opsHTML(R){
   const pon = `<div class="opg"><div><span>Waiting for a pontoon</span><b>${mm(O.waitAvg)}</b><i>average · longest ${mm(O.waitMax)} · ${O.wait5} wait${O.wait5 === 1 ? "" : "s"} over 5′</i></div>
     ${O.pon.map(P => `<div><span>${P.k === "FWD" ? "Forward" : "Midship"} pontoon</span><b>${pc(P.occ)}</b><i>occupied · ${P.n} boats alongside · ${mm(P.stay)} each</i></div>`).join("")}</div>`;
   const maxL = Math.max(1, ...O.hours.map(h => Math.max(h.lift, h.carried)));
-  const cap = O.hours.length ? `<div class="tablebox"><table class="opt"><thead><tr><th>Hour</th><th class="r">Boats</th><th class="r">Could lift</th><th class="r">Carried</th><th>Use of the fleet</th></tr></thead><tbody>
+  const cap = O.hours.length ? `<div class="tablebox"><table class="opt"><thead><tr><th>Hour</th><th class="r">Boats</th><th class="r">Tender capacity</th><th class="r">Carried</th><th>Use of the fleet</th></tr></thead><tbody>
     ${O.hours.map(h => `<tr><td class="mono">${pad(h.h)}:00</td><td class="num">${h.boats}</td><td class="num">${num(h.lift)}</td><td class="num">${num(h.carried)}</td><td class="ul">${bar(h.pct)} <small>${pc(h.pct)}</small></td></tr>`).join("")}</tbody></table></div>
-    <p class="hint" style="margin:0">Could lift = max load of each boat in service × the cycles it could make in that hour (cycle ${mm(O.cyc)}: round trip + time at ship). Low values mean spare boats; near 100% the fleet was the limit.</p>` : "";
+    <p class="hint" style="margin:0">Tender capacity = max load of each boat in service × the round trips it could make in that hour (cycle ${mm(O.cyc)}: round trip + time at ship). Low values mean spare boats; near 100% the fleet was the limit.</p>` : "";
   const Q = O.quality, ql = [`<li><b>${Q.syncs}</b> sync${Q.syncs === 1 ? "" : "s"}${Q.gap ? ` · longest time without a sync <b>${fmtDur(Q.gap.ms / 60000)}</b> (${fmtT(Q.gap.a)}–${fmtT(Q.gap.b)})` : ""}</li>`,
     `<li><b>${Q.afterFact}</b> trip${Q.afterFact === 1 ? "" : "s"} logged after the fact (departure and arrival within one minute): their times are left out of the run times</li>`,
     Q.fixed ? `<li><b>${Q.fixed}</b> entries corrected later</li>` : ""].join("");
