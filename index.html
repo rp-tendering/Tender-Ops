@@ -3551,7 +3551,7 @@ function dayFlow(R){
     else if (e.type === "sync" && l.meta) ash = l.meta.now; else return;
     line.push({t: e.t, v: ash}); });
   const marks = [];
-  L.forEach(l => { const e = l.e; if (e.type === "recovery" && e.on) marks.push({t:e.t, k:"Recovery"}); if (e.type === "opentender" && e.on) marks.push({t:e.t, k:"Open Tender"}); if (e.type === "toursback" && e.on) marks.push({t:e.t, k:"Tours back"}); if (l.kind === "last") marks.push({t:e.t, k:"Last tender"}); });
+  L.forEach(l => { const e = l.e; if (e.type === "opentender" && e.on) marks.push({t:e.t, k:"Open Tender"}); if (e.type === "toursback" && e.on) marks.push({t:e.t, k:"Tours back"}); if (l.kind === "last") marks.push({t:e.t, k:"Last tender"}); });
   if (R.dt && R.dt.lastTender && !marks.some(m => m.k === "Last tender")) marks.push({t: R.dt.lastTender.ms, k:"Last tender (planned)", planned:true});
   return {bins, t0, t1, peakOut: peak("shore"), peakBack: peak("ship"), t90, line, maxAsh: Math.max(1, ...line.map(x => x.v)), marks};
 }
