@@ -766,7 +766,7 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
 .pm-box .pm-h b{font-family:var(--f-display);font-size:18px}
 .pm-box .pm-h span{color:var(--muted);font-size:13px}
 .pm-box .pm-h .btn{margin-left:auto}
-.pm-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pm-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px}
 .pm-g div{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:5px 8px;min-width:0}
 .pm-g span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
 .pm-g b{font-family:var(--f-mono);font-size:15px;white-space:nowrap}
@@ -2911,7 +2911,7 @@ function reportsHTML(){
   const L = repLogBody(R);
   const unitNames = R.rows.map(r => r.u.name);
   return `<section class="panel">${head}
-    <div class="rp-sub">${esc(d.port)} · ${fmtDate(d.date)} · ${d.status === "open" ? "in progress" : "closed"} · times in ship’s time ${tzLabel(TZ ?? devOff())}</div>
+    <div class="rp-sub">${esc(d.port)} · ${fmtDate(d.date)} · ${d.status === "open" ? "in progress" : "closed"} · times in ship’s time ${tzLabel(TZ ?? devOff())}${(V => V ? ` · <b>${speedTxt(V)}</b>` : "")(daySpeed(d, dayLegs(st)))}</div>
     <div class="rp-kpis">${kpiCells(R).map(([k, v, s]) => `<div>${repQ(k)}<span>${k}</span><b>${v}</b>${s ? `<span style="text-transform:none;letter-spacing:0">${s}</span>` : ""}</div>`).join("")}</div>
     <div class="rp-times">${timesCells(R).map(([k, v, x, late]) => `<div class="${late ? "late" : ""}">${repQ(k)}<span>${k}</span><b>${esc(v)}</b>${x}</div>`).join("")}</div>
     <div class="rp-sec"><h3>Running hours <small>time in the water, from lowered to out of the water</small>${repQ("Running hours by boat", true)}</h3>
@@ -2948,7 +2948,7 @@ function repHelp(k){
       <p>See <b>Passenger count</b> below: each sync shows its correction and the trips made since the sync before, to find where the difference started.</p>` : `<p>Same as pax to shore: the counts match.</p>`}`,
     "Trips": `<p>Every departure logged: <b>${st.tripsOut}</b> from the ship to shore and <b>${st.tripsBack}</b> from shore to the ship, own tenders and shoretenders together.</p>`,
     "Round trip": `<p>From <b>departure at the ship</b> until <b>back at the ship</b>: the typical time of the day, <b>${m(G.round)}</b>.</p>
-      <p>Made of: run to shore ${m(G.out)} · at the pier ${m(G.pier)} · run back ${m(G.back)}.</p>
+      <p>Made of: run to shore ${m(G.out)} · at the pier ${m(G.pier)} · run back ${m(G.back)}.</p>${(V => V ? `<p>${speedTxt(V)}: the run distance of the port divided by the run times, pier to pier.</p>` : `<p class="hint">Add the tender run distance to the port (Ports → Edit port) to see the average speed.</p>`)(daySpeed(d, G))}
       <p><b>Time at the ship</b> (${m(G.ship)}: boarding and waiting for a pontoon) is not part of the round trip and is shown apart.</p>
       <p class="hint">Typical = the middle value of all the trips of the day (median), so one odd trip does not change it. Trips logged late or corrected are left out.</p>`,
     "Tenders used": `<p>Own tenders lowered on this day: <b>${R.own.length}</b>${R.shore.length ? `, plus <b>${R.shore.length}</b> shoretender${R.shore.length > 1 ? "s" : ""} put on service` : ""}.</p>`,
@@ -2996,6 +2996,7 @@ function reportPrintHTML(R, withLog){
       <div class="r"><h1>${esc(d.port)}</h1><span>${fmtDate(d.date)} · ship’s time ${tzLabel(TZ ?? devOff())}${d.status === "open" ? " · in progress" : ""}</span></div></div>
     <div class="kp">${kpiCells(R).map(([k, v, x]) => `<div><span>${k}</span><b>${v}</b>${x && k === "Round trip" ? `<i class="kx">${x.replace(/ · /g, "<br>")}</i>` : ""}</div>`).join("")}</div>
     <div class="tm">${timesCells(R).map(([k, v, x, late]) => `<div class="${late ? "late" : ""}"><span>${k}</span><b>${esc(v)}</b> ${x}</div>`).join("")}</div>
+    ${(V => V ? `<p class="fnote">${speedTxt(V)} (pier to pier, from the logged run times).</p>` : "")(daySpeed(d, dayLegs(R.st)))}
     <h2>Running hours <small>time in the water, from lowered to out of the water</small></h2>
     <table class="rh"><thead><tr><th>Tender</th><th>Lowered</th><th>Out of water</th><th class="pn">In water</th><th class="pn">Trips</th><th class="pn">Pax out</th><th class="pn">Pax back</th><th>Drivers</th><th class="tlc">${tlAxis(R)}</th></tr></thead>
       <tbody>${R.own.map(trow).join("")}${R.shore.map(trow).join("")}</tbody>
@@ -3070,7 +3071,7 @@ function repXLSX(){
   const R = reportOf(d, ev), st = R.st, {list} = repLogRows(R), tz = tzLabel(TZ ?? devOff()), fn = repFilterNote();
   const sum = [["Day report", ""], ["Ship", CONFIG.shipName], ["Port", d.port], ["Date", d.date], ["Status", d.status === "open" ? "In progress" : "Closed"], ["Ship's time", tz], ["", ""],
     ["Pax to shore", st.paxOut], ["Pax back", st.paxBack], ["Trips to shore", st.tripsOut], ["Trips to ship", st.tripsBack], ...(G => [["Round trip, ship → ship (min)", G.round != null ? Math.round(G.round) : ""], ["Run to shore (min)", G.out != null ? Math.round(G.out) : ""], ["At the pier (min)", G.pier != null ? Math.round(G.pier) : ""], ["Run to ship (min)", G.back != null ? Math.round(G.back) : ""], ["Time at ship (min)", G.ship != null ? Math.round(G.ship) : ""]])(dayLegs(st)),
-    ["Own tenders used", R.own.length], ["Shoretenders used", R.shore.length], ["Running hours, own tenders", hhmm(R.waterOwn)], ["Ashore at end (count)", st.ashore], ["Syncs", R.syncs], ["Issues reported", R.issues.length], ["", ""],
+    ["Own tenders used", R.own.length], ["Shoretenders used", R.shore.length], ["Running hours, own tenders", hhmm(R.waterOwn)], ["Ashore at end (count)", st.ashore], ["Syncs", R.syncs], ["Issues reported", R.issues.length], ...(V => V ? [["Tender run distance (nm)", V.nm], ["Average speed to shore (kn)", V.out != null ? Math.round(V.out * 10) / 10 : ""], ["Average speed back (kn)", V.back != null ? Math.round(V.back * 10) / 10 : ""]] : [])(daySpeed(d, dayLegs(st))), ["", ""],
     ...timesCells(R).map(([k, v, x]) => [k, v + (x ? " " + x.replace(/<[^>]+>/g, "") : "")]), ["", ""], ["Generated", `${ymd(Date.now())} ${fmtT(Date.now())} ship's time ${tz}`]];
   const run = [["Tender", "Type", "Lowered", "Out of water", "In water (h:mm)", "In water (hours)", "Times lowered", "Trips to shore", "Trips to ship", "Pax to shore", "Pax back", "Drivers", "Note"],
     ...R.rows.map(r => [r.u.full, r.u.kind === "shore" ? "Shoretender" : "Own tender", fmtT(r.first), r.last ? fmtT(r.last) : (r.segs.length ? "in water" : ""), hhmm(r.water), Math.round(r.water / 36e3) / 100, r.segs.length, r.u.tripsOut, r.u.tripsBack, r.u.paxOut, r.u.paxBack, r.drivers.join(", "), notUsed(r) ? "Not used" : r.u.kind === "shore" ? "Times = on service" : ""]),
@@ -3145,7 +3146,8 @@ function portBoxHTML(P, st, withUse, compact){
   const n = st ? st.n : 0;
   return `<div class="pm-box">${compact ? "" : `<div class="pm-h"><b>${esc(P.name)}</b><span>${n ? `${n} visit${n > 1 ? "s" : ""} · last ${fmtDate(st.last.date)}` : "no visits yet"}</span>${withUse ? `<button type="button" class="btn small" id="mUseMem">Use port data</button>` : ""}</div>`}
     <div class="pm-g"><div><span>Run to shore</span><b>${mins(st && st.out)}${st && st.out != null ? "<small>real</small>" : ""}</b></div><div><span>Round trip</span><b>${mins(st && st.round)}</b></div>
-      <div><span>At the pier</span><b>${mins(st && st.pier)}</b></div><div><span>VHF · UHF</span><b>${esc(P.vhf || "—")} · ${esc(P.uhf || "—")}</b></div></div>
+      <div><span>At the pier</span><b>${mins(st && st.pier)}</b></div><div><span>VHF · UHF</span><b>${esc(P.vhf || "—")} · ${esc(P.uhf || "—")}</b></div>
+      ${P.distNm ? `<div><span>Tender run</span><b>${kn1(P.distNm)}<small>nm</small></b></div><div><span>Avg speed</span><b>${st && st.out ? kn1(kn(P.distNm, st.out)) : "—"}<small>kn</small></b></div>` : ""}</div>
     ${compact ? "" : `<div class="pm-st">${(P.shore || []).length ? `<b>Shoretenders</b> ${P.shore.map(x => `${esc(x.name)} <i>max ${x.cap}</i>`).join(" · ")}` : "<i>No shoretenders on record</i>"}</div>
     ${P.notes ? `<div class="pm-note">${esc(P.notes)}</div>` : ""}`}</div>`;
 }
@@ -3185,6 +3187,7 @@ function portEditModal(P){
     extra: `<button type="button" class="btn danger" id="mDelPort" style="margin-right:auto">Delete port</button>`,
     body:`<label class="fld"><span>Port name</span><input id="mPn" value="${esc(P.name)}"></label>
       <div class="two"><label class="fld"><span>VHF</span><input id="mPv" value="${esc(P.vhf || "")}"></label><label class="fld"><span>UHF</span><input id="mPu" value="${esc(P.uhf || "")}"></label></div>
+      <label class="fld"><span>Tender run distance (nm)</span><input id="mPd" type="number" inputmode="decimal" step="0.1" min="0" value="${P.distNm || ""}" placeholder="ship to landing, e.g. 7"></label>
       <div id="mDelWarn"></div><label class="fld"><span>Notes</span><textarea id="mPno" rows="3" placeholder="e.g. Strong current at the pier after 14:00">${esc(P.notes || "")}</textarea></label>
       ${portsAll().filter(x => x.id !== P.id).length ? `<details class="ua-more"><summary>Merge with another port</summary><p class="hint">Use when the same port was written two ways. Its days and shoretenders move here.</p>
         <select class="f" id="mMerge"><option value="">—</option>${portsAll().filter(x => x.id !== P.id).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select></details>` : ""}`,
@@ -3193,7 +3196,7 @@ function portEditModal(P){
         if (!b.dataset.armed){ b.dataset.armed = "1"; b.textContent = "Tap again to delete"; return; }
         if (!P.virtual) S.store.deletePort(P.id); closeModal(); S.portSel = null; S.portStats = null; toast(`${P.name} deleted`); render(); }); },
     onSubmit: f => { const name = f.querySelector("#mPn").value.trim() || P.name;
-      const rec = {id:P.id, name, vhf:f.querySelector("#mPv").value.trim(), uhf:f.querySelector("#mPu").value.trim(), notes:f.querySelector("#mPno").value.trim(), shore:P.shore || [], updatedAt:Date.now()};
+      const rec = {id:P.id, name, vhf:f.querySelector("#mPv").value.trim(), uhf:f.querySelector("#mPu").value.trim(), distNm: parseFloat(f.querySelector("#mPd").value) || null, notes:f.querySelector("#mPno").value.trim(), shore:P.shore || [], updatedAt:Date.now()};
       const m = f.querySelector("#mMerge") && f.querySelector("#mMerge").value;
       if (m){ const O = portsAll().find(x => x.id === m); if (O){
         (O.shore || []).forEach(x => { if (!rec.shore.some(y => y.name.toLowerCase() === x.name.toLowerCase())) rec.shore.push(x); });
@@ -3414,14 +3417,22 @@ function portAddModal(){
   modal({title:"Add port", submit:"Add port",
     body:`<label class="fld"><span>Port name</span><input id="mPn" placeholder="e.g. Ko Samui" autocomplete="off"></label><div id="mPw"></div>
       <div class="two"><label class="fld"><span>VHF</span><input id="mPv"></label><label class="fld"><span>UHF</span><input id="mPu"></label></div>
+      <label class="fld"><span>Tender run distance (nm)</span><input id="mPd" type="number" inputmode="decimal" step="0.1" min="0" placeholder="ship to landing, e.g. 7"></label>
       <label class="fld"><span>Notes</span><textarea id="mPno" rows="3" placeholder="e.g. Shore pontoon takes 2 boats · agent: shoretenders from 08:00"></textarea></label>
       <p class="hint" style="margin:0">Shoretenders can be added on the port’s page after saving.</p>`,
     onSubmit: f => { const name = f.querySelector("#mPn").value.trim(), w = f.querySelector("#mPw");
       if (!name){ w.innerHTML = `<div class="warnbox">Enter the port name.</div>`; return false; }
       const ex = portsAll().find(P => portMatch(P.name, name)); if (ex){ w.innerHTML = `<div class="warnbox">${esc(ex.name)} is already in the list. Open it to change its details.</div>`; return false; }
-      const id = portIdOf(name); S.store.savePort({id, name, vhf: f.querySelector("#mPv").value.trim(), uhf: f.querySelector("#mPu").value.trim(), notes: f.querySelector("#mPno").value.trim(), shore: [], created: Date.now(), updatedAt: Date.now()});
+      const id = portIdOf(name); S.store.savePort({id, name, vhf: f.querySelector("#mPv").value.trim(), uhf: f.querySelector("#mPu").value.trim(), distNm: parseFloat(f.querySelector("#mPd").value) || null, notes: f.querySelector("#mPno").value.trim(), shore: [], created: Date.now(), updatedAt: Date.now()});
       S.portSel = id; S.portStats = null; toast(`${name} added`); setTimeout(render, 50); }});
 }
+
+
+/* speed from the port's run distance and the measured run times */
+const kn = (nm, min) => nm && min ? nm / (min / 60) : null;
+const kn1 = v => v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1);
+function daySpeed(d, G){ const P = portOf(d.port, d.portId), nm = P && P.distNm; if (!nm) return null; return {nm, out: kn(nm, G.out), back: kn(nm, G.back)}; }
+const speedTxt = V => V ? `Tender run ${kn1(V.nm)} nm · average speed ${kn1(V.out)} kn to shore, ${kn1(V.back)} kn back` : "";
 
 /* ---------------- event wiring ---------------- */
 document.addEventListener("click", e => {
