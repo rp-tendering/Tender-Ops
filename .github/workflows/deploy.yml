@@ -62,7 +62,8 @@ jobs:
           cp index.html site/
           for f in manifest.webmanifest icon.svg; do [ -f "$f" ] && cp "$f" site/; done
           [ -d offline ] && cp -r offline site/
-          node .github/scripts/prepara.js site "$(git rev-parse --short HEAD)"
+          # la versione cambia solo se cambia index.html: niente ricaricamenti inutili
+          node .github/scripts/prepara.js site "$(cat index.html manifest.webmanifest 2>/dev/null | sha256sum | cut -c1-10)"
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
