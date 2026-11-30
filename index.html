@@ -1150,7 +1150,7 @@ function pontoonsOf(day, evs){
 }
 /* pax on board tenders that have left the ship's side: in transit either way, or waiting at stand-by */
 const paxOnTenders = units => units.filter(u => u.loc === "transit" || (u.loc === "ship" && u.berth === "SB")).reduce((a, u) => a + (u.pax || 0), 0);
-/* security's "off the ship" count includes the pax on tenders: ashore is what is left, never below zero */
+/* CMC's "off the ship" count includes the pax on tenders: ashore is what is left, never below zero */
 const ashoreFromOff = (off, onT) => Math.max(0, off - onT);
 function compute(day, events){
   const units = {}, order = [];
@@ -1429,7 +1429,7 @@ function statusHTML(day, st, est, lastSync){
   const ld = st.lastDep;
   const lastBox = ld ? (ld.arrived
       ? (st.ashore <= 0 ? `<p class="done">✓ Last tender back · tender count shows nobody ashore</p>`
-         : `<p class="chk">Last tender back, but the tender count still shows <b>${num(st.ashore)}</b> ashore. Check with security${isAdmin() ? " or Sync Ashore" : ""}.</p>`)
+         : `<p class="chk">Last tender back, but the tender count still shows <b>${num(st.ashore)}</b> ashore. Check CMC${isAdmin() ? " or Sync Ashore" : ""}.</p>`)
       : `<p class="lastt">Last tender left shore <b class="mono">${fmtT(ld.t)}</b> · ${nameHTML(ld.name)} · ${ld.pax} pax</p>`) : "";
   if (!est.inRecovery){
     const remind = isAdmin() && est.remain != null && est.remain > 0 && est.remain <= RECOVERY_LEAD_H * 60;
@@ -2423,17 +2423,17 @@ function pontoonModal(){
 }
 function syncModal(){
   const onT = ST.onTenders;
-  modal({title:"Sync with security count", submit:"Sync",
+  modal({title:"Sync with CMC count", submit:"Sync",
     body: `<div class="fld"><span>The number I have is</span><div class="choice" id="mMode" data-val="off">
         <button type="button" data-berth="off" aria-pressed="true">Off the ship<small>ashore + on tenders</small></button>
         <button type="button" data-berth="ashore" aria-pressed="false">Ashore only<small>landed pax</small></button></div></div>
-      <label class="fld"><span id="mLbl">Off the ship (security)</span>${kpInput("mV", "")}</label>
+      <label class="fld"><span id="mLbl">Off the ship (CMC)</span>${kpInput("mV", "")}</label>
       <div class="sumgrid" id="mCalc"></div>${timeField("mT")}<div id="mWarn"></div>
       ${kpHTML("mV", {empty:false})}<p class="hint" style="margin:0">Best done when no tender is loading or unloading at the ship.</p>`,
     onOpen: f => {
       const box = f.querySelector("#mMode"), inp = f.querySelector("#mV");
       const upd = () => { const off = box.dataset.val === "off", v = inp.value === "" ? null : Math.round(+inp.value);
-        f.querySelector("#mLbl").textContent = off ? "Off the ship (security)" : "Ashore (official)";
+        f.querySelector("#mLbl").textContent = off ? "Off the ship (CMC)" : "Ashore (official)";
         const res = v == null ? null : off ? ashoreFromOff(v, onT) : v;
         f.querySelector("#mCalc").innerHTML = (off ? `<div><span>Off</span><b>${v == null ? "—" : num(v)}</b></div><div><span>− On tenders</span><b>${num(onT)}</b></div>` : "") +
           `<div><span>= Ashore</span><b style="color:var(--accent)">${res == null ? "—" : num(res)}</b></div><div><span>Tender count now</span><b>${num(ST.ashore)}</b></div>`;
@@ -2664,9 +2664,9 @@ function legendModal(){
       <div><span class="flagl f-pvi">■ PVI/PDI</span><p>Incident on board. The tender stays on the board with its pax until Deck hoists it or clears the status.</p></div>
       <div><span class="flagl f-emergency">■ EMERGENCY</span><p>Red row and red banner for everyone, with the time.</p></div>
       <h4>Status panel</h4>
-      <div><b class="lgnum">Ashore</b><p>Pax landed minus pax brought back. <b>Sync</b> replaces it with the official security count; later trips continue from there.</p></div>
+      <div><b class="lgnum">Ashore</b><p>Pax landed minus pax brought back. <b>Sync</b> replaces it with the official CMC count; later trips continue from there.</p></div>
       <div><b class="lgnum">On tenders</b><p>Pax underway plus pax waiting on a tender in stand-by.</p></div>
-      <div><b class="lgnum">Off ship</b><p>Ashore + On tenders: everyone off the ship, the same figure as the security “off” count. Shown large, with Ashore and On tenders below.</p></div>
+      <div><b class="lgnum">Off ship</b><p>Ashore + On tenders: everyone off the ship, the same figure as the CMC “off” count. Shown large, with Ashore and On tenders below.</p></div>
       <div><b class="lgnum">Aboard</b><p>Total − Ashore − On tenders. Calculated, not counted.</p></div>
       <div><b class="lgnum">Total</b><p>Guests + crew on board at the start, from the ship’s system. Reference only.</p></div>
       <div><span class="lgdots"><i class="f"></i><i class="o"></i><i class="c"></i></span><p><b>Pontoons</b>: green free, orange occupied (tender shown), grey closed. Side in use shown beside the title.</p></div>
@@ -3048,9 +3048,9 @@ function repHelp(k){
   const d = repDay(), ev = repEvents(); if (!d || !ev) return;
   const R = reportOf(d, ev), st = R.st, G = dayLegs(st), C = repCountCheck(R), dif = st.paxOut - st.paxBack, m = v => v == null ? "—" : Math.round(v) + " min";
   const H = {
-    "Pax to shore": `<p>All the passengers entered at each <b>departure from the ship to shore</b> (own tenders and shoretenders), added up: <b>${num(st.paxOut)}</b> in ${st.tripsOut} trips.</p><p>These are the tender counts, not the security count. The security (off-ship) count is used only by Sync.</p>`,
+    "Pax to shore": `<p>All the passengers entered at each <b>departure from the ship to shore</b> (own tenders and shoretenders), added up: <b>${num(st.paxOut)}</b> in ${st.tripsOut} trips.</p><p>These are the tender counts, not the CMC count. The CMC (off-ship) count is used only by Sync.</p>`,
     "Pax back": `<p>All the passengers entered at each <b>departure from shore to the ship</b>, added up: <b>${num(st.paxBack)}</b> in ${st.tripsBack} trips.</p>
-      ${dif ? `<div class="warnbox">Pax back is <b>${num(Math.abs(dif))}</b> ${dif > 0 ? "lower" : "higher"} than pax to shore. ${C.end === 0 ? "Everyone was back at the end (ashore 0 after the last sync), so" : "Part of it is still counted ashore; the rest"} the difference comes from the counts: <b>incorrect numbers reported by the tenders</b> or <b>numbers entered incorrectly by the operator</b>. The syncs with the security count corrected it by ${C.corr > 0 ? "+" : "−"}${num(Math.abs(C.corr))}.</div>
+      ${dif ? `<div class="warnbox">Pax back is <b>${num(Math.abs(dif))}</b> ${dif > 0 ? "lower" : "higher"} than pax to shore. ${C.end === 0 ? "Everyone was back at the end (ashore 0 after the last sync), so" : "Part of it is still counted ashore; the rest"} the difference comes from the counts: <b>incorrect numbers reported by the tenders</b> or <b>numbers entered incorrectly by the operator</b>. The syncs with the CMC count corrected it by ${C.corr > 0 ? "+" : "−"}${num(Math.abs(C.corr))}.</div>
       <p>See <b>Passenger count</b> below: each sync shows its correction and the trips made since the sync before, to find where the difference started.</p>` : `<p>Same as pax to shore: the counts match.</p>`}`,
     "Trips": `<p>Every departure logged: <b>${st.tripsOut}</b> from the ship to shore and <b>${st.tripsBack}</b> from shore to the ship, own tenders and shoretenders together.</p>`,
     "Round trip": `<p>From <b>departure at the ship</b> until <b>back at the ship</b>: the typical time of the day, <b>${m(G.round)}</b>.</p>
@@ -3069,7 +3069,7 @@ function repHelp(k){
     "Passenger flow": `<p><b>Bars</b>: passengers that left in each clock hour, to shore (blue) and back to the ship (orange).</p><p><b>Peak</b>: the most passengers carried in any 60 minutes in a row, with the time it started.</p><p><b>90% ashore by</b>: when 90% of the passengers going ashore had left the ship, the end of the main flow.</p><p><b>Line</b>: people ashore through the day (right scale), from the tender counts, set again at each sync. Between syncs it follows the tender counts, so it can be too high or too low until the next sync: sync about every hour keeps it right.</p><p><b>Dashed lines</b>: Open Tender, recovery and last tender.</p>`,
     "Boats": `<p>For each boat that made trips:</p><ul><li><b>Avg load</b>: passengers per trip, and as % of the boat’s max load. Green bar 85% or more, grey under 40%.</li><li><b>Empty runs</b>: departures with 0 passengers.</li><li><b>Round trip</b>: from departure at the ship to back at the ship, typical and longest.</li><li><b>Run out · back</b>, <b>at pier</b> (alongside ashore) and <b>at ship</b> (from arrival to the next departure): typical times of that boat.</li><li><b>Speed</b>: run distance of the port ÷ run time, when the distance is set in Ports.</li></ul><p class="hint">Trips logged after the fact are left out of the times.</p>`,
     "Pontoons": `<p><b>Waiting for a pontoon</b>: time a boat coming back from shore stayed on stand-by at the ship before going alongside a pontoon. Stand-by after lowering or at the start of service is not counted.</p><p><b>Occupied</b>: share of the operating time (first to last departure) with a boat alongside that pontoon, with how many boats went alongside and the typical time each stayed.</p><p class="hint">Long waits with pontoons always occupied mean the pontoons were the limit, not the number of boats.</p>`,
-    "Passenger count": `<p><b>To shore − back = difference.</b> If all the counts were right and everyone came back, the difference would be 0.</p><p>Each <b>sync</b> sets the number ashore from the security count (off ship − people on tenders). Its correction shows how far the tender counts had drifted, and the trips since the sync before show where to look.</p><p>A large correction usually means <b>incorrect numbers reported by the tenders</b> or <b>numbers entered incorrectly by the operator</b>. Syncing about every hour keeps each correction small and easy to trace.</p>`};
+    "Passenger count": `<p><b>To shore − back = difference.</b> If all the counts were right and everyone came back, the difference would be 0.</p><p>Each <b>sync</b> sets the number ashore from the CMC count (off ship − people on tenders). Its correction shows how far the tender counts had drifted, and the trips since the sync before show where to look.</p><p>A large correction usually means <b>incorrect numbers reported by the tenders</b> or <b>numbers entered incorrectly by the operator</b>. Syncing about every hour keeps each correction small and easy to trace.</p>`};
   modal({title: k, submit: "", body: `<div class="rph">${H[k] || ""}</div>`, onOpen: f => { f.dataset.nofocus = 1; }});
 }
 function repChatHTML(d){
@@ -3684,7 +3684,7 @@ function opsHTML(R){
 /* Hotel's announcements: Deck (and Admin) get a pop-up; one acknowledgement is enough for everyone */
 const ackTag = (st, a) => a.by !== "HOTEL" || !a.id ? "" : st.acks[a.id] ? `<em class="ackok" title="Acknowledged by ${esc(st.acks[a.id].by)} at ${fmtT(st.acks[a.id].t)}">✓ ${esc(st.acks[a.id].by)} ${fmtT(st.acks[a.id].t)}</em>` : `<em class="ackwait">awaiting Bridge</em>`;
 S.alertOpen = null;
-/* Deck: reminder when the last sync with the security count is more than an hour old, while boats are working */
+/* Deck: reminder when the last sync with the CMC count is more than an hour old, while boats are working */
 const SYNC_REMIND_MIN = 60, SYNC_SNOOZE_MIN = 15;
 function syncLate(st, now = Date.now()){
   const syncs = st.log.filter(l => l.e.type === "sync"), last = syncs.length ? syncs[syncs.length - 1].e.t : null;
@@ -3698,7 +3698,7 @@ function syncReminder(){
   if (!L || Date.now() < +(lsGet(key) || 0)) return;
   lsSet(key, String(Date.now() + SYNC_SNOOZE_MIN * 60000));
   modal({title:"Sync reminder", submit:"Sync now",
-    body:`<div class="alertm"><b>Sync Ashore</b><span>${L.last != null ? `last sync at <b class="mono">${fmtT(L.last)}</b> · ${fmtDur(L.ago)} ago` : `no sync yet · first trip ${fmtDur(L.ago)} ago`}</span><p>Ask security for the current count and sync it, so Ashore and the return estimate stay right.</p></div>`,
+    body:`<div class="alertm"><b>Sync Ashore</b><span>${L.last != null ? `last sync at <b class="mono">${fmtT(L.last)}</b> · ${fmtDur(L.ago)} ago` : `no sync yet · first trip ${fmtDur(L.ago)} ago`}</span><p>Check the off-ship count on CMC (Compass) and sync it, so Ashore and the return estimate stay right.</p></div>`,
     onOpen: f => { f.dataset.nofocus = 1; const c = (f.closest(".modal") || f).querySelector('footer button[data-close]'); if (c) c.textContent = `Later (${SYNC_SNOOZE_MIN} min)`; },
     onSubmit: () => { setTimeout(syncModal, 50); }});
 }
