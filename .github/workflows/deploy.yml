@@ -1,0 +1,101 @@
+# Pubblica l'app su GitHub Pages (https://rp-tendering.github.io/Tender-Ops/) a ogni modifica di main.
+#  - L'app pubblicata si aggiorna da sola sui dispositivi, solo in un momento sicuro (vedi .github/scripts/aggiornamento.js).
+#  - Ogni versione pubblicata resta in Releases con il suo numero (vN = APP_VERSION in index.html).
+#  - Actions -> Pubblica app -> Run workflow, campo "ripristina" (es. v31): riporta l'app a quella versione.
+name: Pubblica app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ripristina:
+        description: "Versione a cui tornare (es. v31). Lascia vuoto per pubblicare e basta."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  pubblica:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Ripristina una versione precedente (solo se richiesto)
+        if: inputs.ripristina != ''
+        env:
+          VERSIONE: ${{ inputs.ripristina }}
+        run: |
+          # vN: il tag, oppure l'ultima modifica di main con APP_VERSION = N
+          if ! git rev-parse -q --verify "refs/tags/$VERSIONE" >/dev/null; then
+            N=${VERSIONE#v}
+            for c in $(git rev-list --first-parent HEAD); do
+              if git show "$c:index.html" 2>/dev/null | grep -q "const APP_VERSION = $N;"; then git tag "$VERSIONE" "$c"; break; fi
+            done
+          fi
+          git rev-parse -q --verify "refs/tags/$VERSIONE" >/dev/null || { echo "::error::La versione $VERSIONE non esiste. Controlla l'elenco in Releases."; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -r -q --ignore-unmatch -- . ':!.github' ':!COME-AGGIORNARE.md'
+          git checkout "$VERSIONE" -- . ':!.github' ':!COME-AGGIORNARE.md'
+          git commit -m "Ripristino versione $VERSIONE" || echo "main e' gia' uguale a $VERSIONE"
+          git push origin HEAD:main
+
+      - name: Prepara il sito
+        run: |
+          mkdir -p site
+          cp index.html site/
+          for f in manifest.webmanifest icon.svg; do [ -f "$f" ] && cp "$f" site/; done
+          [ -d offline ] && cp -r offline site/
+          # la versione cambia solo se cambia index.html: niente ricaricamenti inutili
+          node .github/scripts/prepara.js site "$(cat index.html manifest.webmanifest 2>/dev/null | sha256sum | cut -c1-10)"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Pubblica su GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Registra le versioni precedenti (tag vN, solo quelli mancanti)
+        run: |
+          declare -A visto
+          ORA=$(grep -oE 'const APP_VERSION = [0-9]+' index.html | grep -oE '[0-9]+$' || true)
+          visto[${ORA:-x}]=1
+          for c in $(git rev-list --first-parent HEAD~1 2>/dev/null); do
+            N=$(git show "$c:index.html" 2>/dev/null | grep -oE 'const APP_VERSION = [0-9]+' | grep -oE '[0-9]+$' || true)
+            [ -z "$N" ] || [ -n "${visto[$N]:-}" ] && continue
+            visto[$N]=1
+            git rev-parse -q --verify "refs/tags/v$N" >/dev/null || git tag "v$N" "$c"
+          done
+          git push origin --tags || echo "::warning::Tag delle versioni precedenti non registrati"
+
+      - name: Registra la versione in Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(git rev-parse HEAD)
+          if git tag --points-at "$SHA" | grep -q '^v'; then echo "Versione gia' registrata"; exit 0; fi
+          N=$(grep -oE 'const APP_VERSION = [0-9]+' index.html | grep -oE '[0-9]+$' || true)
+          TAG="v${N:-0}"
+          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && TAG="$TAG-$(git rev-parse --short HEAD)"
+          MSG=$(git log -1 --format=%s "$SHA")
+          case "$MSG" in "Merge pull request"*) B=$(git log -1 --format=%b "$SHA" | sed -n '/./{p;q}'); [ -n "$B" ] && MSG="$B";; esac
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "$TAG · $MSG" \
+            --notes "Pubblicata il $(TZ=Australia/Brisbane date '+%d/%m/%Y %H:%M') (ora di Brisbane). $MSG"
