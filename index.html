@@ -1717,7 +1717,7 @@ function setData(d){
   if (d.currentDay && !dayTZ() && isAdmin() && DEV_TZ != null && S.tzSavedFor !== d.currentDay.id){ S.tzSavedFor = d.currentDay.id; S.store.saveDay({id: d.currentDay.id, tz: DEV_TZ}); }
   ST = d.currentDay ? compute(d.currentDay, d.events) : null; render(); refreshSheet();
   if (isAdmin() && !S.portsFilled && (d.days || []).length) setTimeout(portsBackfill, 1500);
-  setTimeout(hotelAlerts, 0); }
+  setTimeout(hotelAlerts, 0); setTimeout(syncReminder, 600); }
 
 /* ---------------- rendering ---------------- */
 function render(){
@@ -3684,6 +3684,24 @@ function opsHTML(R){
 /* Hotel's announcements: Deck (and Admin) get a pop-up; one acknowledgement is enough for everyone */
 const ackTag = (st, a) => a.by !== "HOTEL" || !a.id ? "" : st.acks[a.id] ? `<em class="ackok" title="Acknowledged by ${esc(st.acks[a.id].by)} at ${fmtT(st.acks[a.id].t)}">✓ ${esc(st.acks[a.id].by)} ${fmtT(st.acks[a.id].t)}</em>` : `<em class="ackwait">awaiting Bridge</em>`;
 S.alertOpen = null;
+/* Deck: reminder when the last sync with the security count is more than an hour old, while boats are working */
+const SYNC_REMIND_MIN = 60, SYNC_SNOOZE_MIN = 15;
+function syncLate(st, now = Date.now()){
+  const syncs = st.log.filter(l => l.e.type === "sync"), last = syncs.length ? syncs[syncs.length - 1].e.t : null;
+  const busy = st.list.some(u => u.active && (u.loc === "transit" || u.loc === "shore" || u.pax > 0));
+  const ref = last != null ? last : (st.trips.length ? st.trips[0].t : null), ago = ref != null ? (now - ref) / 60000 : 0;
+  return busy && ago >= SYNC_REMIND_MIN ? {last, ago} : null;
+}
+function syncReminder(){
+  if (S.role !== "deck" || !ST || !S.data.currentDay || $("#modal-root").children.length) return;
+  const L = syncLate(ST), key = "tom.syncSnooze." + S.data.currentDay.id;
+  if (!L || Date.now() < +(lsGet(key) || 0)) return;
+  lsSet(key, String(Date.now() + SYNC_SNOOZE_MIN * 60000));
+  modal({title:"Sync reminder", submit:"Sync now",
+    body:`<div class="alertm"><b>Sync Ashore</b><span>${L.last != null ? `last sync at <b class="mono">${fmtT(L.last)}</b> · ${fmtDur(L.ago)} ago` : `no sync yet · first trip ${fmtDur(L.ago)} ago`}</span><p>Ask security for the current count and sync it, so Ashore and the return estimate stay right.</p></div>`,
+    onOpen: f => { f.dataset.nofocus = 1; const c = (f.closest(".modal") || f).querySelector('footer button[data-close]'); if (c) c.textContent = `Later (${SYNC_SNOOZE_MIN} min)`; },
+    onSubmit: () => { setTimeout(syncModal, 50); }});
+}
 function hotelAlerts(){
   if (!(S.role === "deck" || S.role === "admin") || !ST || !S.data.currentDay) return;
   const list = [["toursback", ST.toursBack, "All tours back", "All the tour groups are back. Guests still ashore are on their own."], ["opentender", ST.openTender, "Open Tender", "Guests no longer need tender tickets and go straight to the pontoon."]]
@@ -3852,7 +3870,7 @@ function route(){
   render(); window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
-setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "board") render(); }, 30000);
+setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "board") render(); syncReminder(); }, 30000);
 
 /* ---------------- boot ---------------- */
 (async function boot(){
