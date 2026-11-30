@@ -41,11 +41,18 @@ jobs:
         env:
           VERSIONE: ${{ inputs.ripristina }}
         run: |
+          # vN: il tag, oppure l'ultima modifica di main con APP_VERSION = N
+          if ! git rev-parse -q --verify "refs/tags/$VERSIONE" >/dev/null; then
+            N=${VERSIONE#v}
+            for c in $(git rev-list --first-parent HEAD); do
+              if git show "$c:index.html" 2>/dev/null | grep -q "const APP_VERSION = $N;"; then git tag "$VERSIONE" "$c"; break; fi
+            done
+          fi
           git rev-parse -q --verify "refs/tags/$VERSIONE" >/dev/null || { echo "::error::La versione $VERSIONE non esiste. Controlla l'elenco in Releases."; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git rm -r -q --ignore-unmatch -- . ':!.github'
-          git checkout "$VERSIONE" -- . ':!.github'
+          git rm -r -q --ignore-unmatch -- . ':!.github' ':!COME-AGGIORNARE.md'
+          git checkout "$VERSIONE" -- . ':!.github' ':!COME-AGGIORNARE.md'
           git commit -m "Ripristino versione $VERSIONE" || echo "main e' gia' uguale a $VERSIONE"
           git push origin HEAD:main
 
@@ -64,6 +71,19 @@ jobs:
       - name: Pubblica su GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v4
+
+      - name: Registra le versioni precedenti (tag vN, solo quelli mancanti)
+        run: |
+          declare -A visto
+          ORA=$(grep -oE 'const APP_VERSION = [0-9]+' index.html | grep -oE '[0-9]+$' || true)
+          visto[${ORA:-x}]=1
+          for c in $(git rev-list --first-parent HEAD~1 2>/dev/null); do
+            N=$(git show "$c:index.html" 2>/dev/null | grep -oE 'const APP_VERSION = [0-9]+' | grep -oE '[0-9]+$' || true)
+            [ -z "$N" ] || [ -n "${visto[$N]:-}" ] && continue
+            visto[$N]=1
+            git rev-parse -q --verify "refs/tags/v$N" >/dev/null || git tag "v$N" "$c"
+          done
+          git push origin --tags || echo "::warning::Tag delle versioni precedenti non registrati"
 
       - name: Registra la versione in Releases
         env:
