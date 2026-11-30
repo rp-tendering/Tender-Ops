@@ -1251,6 +1251,7 @@ function compute(day, events){
       case "sync": { const prev = ashore;
         if (e.mode === "off"){ const onT = paxOnTenders(Object.values(units)); ashore = ashoreFromOff(+e.value, onT);
           const d = ashore - prev; meta = {prev, now:ashore, off:+e.value, onT}; text = `Synced from Off ${num(+e.value)} − ${num(onT)} on tenders = Ashore ${num(ashore)} (count was ${num(prev)}, Δ ${d >= 0 ? "+" : "−"}${num(Math.abs(d))})`; }
+        else if (e.match){ ashore = +e.value; meta = {prev, now:ashore}; text = `CMC count checked: matches · Ashore ${num(ashore)}`; }
         else { ashore = +e.value; const d = ashore - prev; meta = {prev, now:ashore}; text = `Ashore synced to ${num(ashore)} (count was ${num(prev)}, Δ ${d >= 0 ? "+" : "−"}${num(Math.abs(d))})`; }
         break; }
       default: continue;
@@ -3710,7 +3711,10 @@ function syncReminder(){
   try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([250, 120, 250, 120, 400]); } catch(e){}
   modal({title:"Sync reminder", submit:"Sync now",
     body:`<div class="alertm"><b>Sync Ashore</b><span>${L.last != null ? `last sync at <b class="mono">${fmtT(L.last)}</b> · ${fmtDur(L.ago)} ago` : `no sync yet · first trip ${fmtDur(L.ago)} ago`}</span><p>Check the off-ship count on CMC. Sync when no tenders are alongside.</p></div>`,
-    onOpen: f => alertLook(f, "sync", `Later (${SYNC_SNOOZE_MIN} min)`),
+    extra:`<button type="button" class="btn" id="syncMatch">Numbers match</button>`,
+    onOpen: f => { alertLook(f, "sync", `Later (${SYNC_SNOOZE_MIN} min)`);
+      const m = (f.closest(".modal") || f).querySelector("#syncMatch");
+      if (m) m.addEventListener("click", () => { addEv("sync", null, {value: ST.ashore, match: true}, undefined, "CMC count matches · sync recorded"); closeModal(); }); },
     onSubmit: () => { setTimeout(syncModal, 50); }});
 }
 function hotelAlerts(){
