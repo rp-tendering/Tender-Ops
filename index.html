@@ -199,6 +199,9 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .capbar b{font-family:var(--f-display);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .capbar i{font-style:normal;color:var(--muted);margin:0 10px 0 4px}
 .capbar .u{color:var(--muted);margin-left:5px;font-size:12.5px}
+.capbar .rtq{width:22px;height:22px;min-width:22px;border-radius:50%;font-size:12px;padding:0;margin-left:6px;align-self:center}
+.rtt{width:100%;border-collapse:collapse;font-size:15px}.rtt td{padding:6px 0;border-bottom:1px solid var(--line)}.rtt td:last-child{text-align:right;font-family:var(--f-mono);font-weight:600;white-space:nowrap;padding-left:12px}
+.rtt small{display:block;color:var(--muted);font-size:12px}.rtt .tot td{font-weight:700}
 .capbar > div{display:flex;align-items:baseline;flex-wrap:wrap}
 .meter{display:inline-block;width:90px;height:7px;border-radius:4px;background:var(--track);margin-left:10px;overflow:hidden;align-self:center}
 .meter span{display:block;height:100%;background:var(--ok)}
@@ -1061,7 +1064,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 29;
+const APP_VERSION = 30;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1379,11 +1382,12 @@ function capacity(day, st, now, est){
 function capHTML(cap, inStats){
   if (!cap.n) return "";
   const r = x => Math.round(x / 10) * 10, pct = Math.min(100, Math.round(cap.demand / Math.max(1, cap.lift) * 100));
+  S.lastCap = cap;
   const parts = cap.L.tOut ? `${Math.round(cap.L.tOut)} + ${Math.round(cap.L.pier)} + ${Math.round(cap.L.tIn)} · +${Math.round(cap.L.ship)}′ at ship` : "";
   return `<section class="capbar ${pct >= 90 ? "hi" : pct >= 70 ? "mid" : ""}">
     <div class="cb1"><span class="l">Demand</span><b>${r(cap.dOut)}</b><i>to shore</i><b>${r(cap.dIn)}</b><i>to ship</i><span class="u">pax/h</span></div>
-    <div class="cb2"><span class="l">Capacity</span><b>${r(cap.lift)}</b><span class="u">pax/h each way · ${cap.n} boats</span><span class="meter"><span style="width:${pct}%"></span></span></div>
-    <div class="cb3"><span class="l">Round trip</span><b>${cap.L.tOut ? Math.round(cap.L.tOut + cap.L.pier + cap.L.tIn) : Math.round(cap.cycle)}′</b>${parts ? `<span class="u" title="run to shore + at pier + run to ship · then time at the ship before the next departure">${parts}</span>` : ""}</div>
+    <div class="cb2"><b>${r(cap.lift)}</b><span class="u">pax/h each way · ${cap.n} boats</span><span class="meter"><span style="width:${pct}%"></span></span></div>
+    <div class="cb3"><span class="l">Round trip</span><b>${cap.L.tOut ? Math.round(cap.L.tOut + cap.L.pier + cap.L.tIn) : Math.round(cap.cycle)}′</b>${parts ? `<span class="u" title="run to shore + at pier + run to ship · then time at the ship before the next departure">${parts}</span><button class="icon-btn hbtn rtq" data-act="rt-help" aria-label="What the minutes are">?</button>` : ""}</div>
     <div class="cb3"><span class="l">Loads</span><b>${Math.round(cap.fill * 100)}%</b></div>
     <div class="cb3"><span class="l">Boat at pier</span><b>every ${Math.round(cap.headway)}′</b></div>
     ${cap.sug && !inStats ? `<div class="sug ${cap.sug.k}">${cap.sug.k === "up" ? "▲" : "▼"} ${cap.sug.t}</div>` : ""}</section>`;
@@ -2717,6 +2721,17 @@ const HELP = {
     <li><b>Period report</b> puts several days together (7, 30, 90 days, all, or chosen dates), with Excel and PDF.</li>
     <li><b>Admin</b>: <b>Delete day</b> (in the day’s report) removes a test or duplicate day (type DELETE). Issues are kept.</li></ul>`}
 };
+/* round trip on the capacity bar: what each figure is */
+function rtHelpModal(){
+  const c = S.lastCap; if (!c || !c.L.tOut) return;
+  const m = x => `${Math.round(x)}′`, round = c.L.tOut + c.L.pier + c.L.tIn;
+  modal({title:"Round trip", submit:null, body:`<div class="helptxt"><table class="rtt"><tbody>
+    <tr><td>Run to shore</td><td>${m(c.L.tOut)}</td></tr><tr><td>At the pier</td><td>${m(c.L.pier)}</td></tr><tr><td>Run to ship</td><td>${m(c.L.tIn)}</td></tr>
+    <tr class="tot"><td>Round trip</td><td>${m(round)}</td></tr>
+    <tr><td>At the ship <small>boarding, waiting for a pontoon, before the next departure</small></td><td>+${m(c.L.ship)}</td></tr>
+    <tr class="tot"><td>Full cycle</td><td>${m(round + c.L.ship)}</td></tr></tbody></table>
+    <p class="hint">Average of the last 8 trips of each leg. Updated with every entry on the board.</p></div>`});
+}
 function helpModal(k){ const h = HELP[k]; if (h) modal({title: h.t, submit:null, body:`<div class="helptxt">${h.b}</div>`}); }
 function planModal(u){
   const opt = (v, l, sub, dis) => `<button type="button" data-berth="${v}" aria-pressed="${(u.plan || "") === v}" ${dis ? "disabled" : ""}>${l}<small>${sub}</small></button>`;
@@ -3748,6 +3763,7 @@ document.addEventListener("click", e => {
     case "rec-stop": addEv("recovery", null, {on:false}, null, "Recovery ended"); break;
     case "legend": legendModal(); break;
     case "help": helpModal(el.dataset.k); break;
+    case "rt-help": rtHelpModal(); break;
     case "fb-new": feedbackModal(); break;
     case "online": onlineModal(); break;
     case "fb-toggle": { const f = (S.data.feedback || []).find(x => x.id === el.dataset.id); if (f) S.store.saveFeedback({id:f.id, status: f.status === "done" ? "new" : "done"}); break; }
