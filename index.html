@@ -930,6 +930,13 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
 .alertm > b{font-family:var(--f-display);font-size:34px;line-height:1;color:var(--al, var(--accent))}
 .alertm span{color:var(--muted)}
 .alertm p{margin:6px 0 0;font-size:15px}
+/* new chat message pop-up: same box, in the colour of the department that wrote */
+.modal.alertbox.al-chat{--al:var(--dk)} .modal.alertbox.al-chat.c-hotel{--al:var(--ht)} .modal.alertbox.al-chat.c-tech{--al:var(--tc)} .modal.alertbox.al-chat.c-shore{--al:#2a9d8f} .modal.alertbox.al-chat.c-admin{--al:#13212f}
+.chatm{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.chatm > b{font-family:var(--f-display);font-size:34px;line-height:1;color:var(--al, var(--accent))}
+.chatm .cmh{color:var(--muted)} .chatm .cmh b{color:var(--ink)}
+.chatm .cmq{margin:8px 0 0;padding:10px 14px;border-left:4px solid var(--al);background:color-mix(in srgb, var(--al) 9%, transparent);border-radius:6px;font-size:17px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere;align-self:stretch}
+.chatm .cmore{margin-top:6px;font-size:13.5px;color:var(--muted)}
 
 .planrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 .planrow .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-right:4px}
@@ -1067,7 +1074,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 32;
+const APP_VERSION = 33;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1712,7 +1719,7 @@ const BOOT_T = Date.now();
 function setData(d){
   const me = deviceId(), prevMax = S.msgMax;
   const ms = (d.messages || []); const max = ms.length ? ms[ms.length - 1].t : 0;
-  if (prevMax != null && S.view !== "chat"){ const dayId = d.currentDay && d.currentDay.id, fresh = Date.now() - 2 * 60000; const nw = dayId ? ms.filter(m => m.t > prevMax && m.t > fresh && m.t > BOOT_T && m.dayId === dayId && m.dev !== me) : []; if (nw.length){ const m = nw[nw.length - 1]; setTimeout(() => toast(`Message · ${m.dept} ${m.name}: ${m.text.slice(0, 60)}`), 0); } }
+  if (prevMax != null && S.view !== "chat"){ const dayId = d.currentDay && d.currentDay.id, fresh = Date.now() - 2 * 60000; const nw = dayId ? ms.filter(m => m.t > prevMax && m.t > fresh && m.t > BOOT_T && m.dayId === dayId && m.dev !== me) : []; if (nw.length){ S.chatNew = nw[nw.length - 1]; } }
   S.msgMax = max;
   if (d.offline && !S.data.offline) S.offlineSince = Date.now(); if (!d.offline) S.offlineSince = null;
   d.planned = (d.days || []).filter(x => x.status === "planned").sort((a, b) => (a.date || "").localeCompare(b.date || "")); d.days = (d.days || []).filter(x => x.status !== "planned"); S.data = d; pickTZ();
@@ -1721,7 +1728,7 @@ function setData(d){
   if (d.currentDay && !dayTZ() && isAdmin() && DEV_TZ != null && S.tzSavedFor !== d.currentDay.id){ S.tzSavedFor = d.currentDay.id; S.store.saveDay({id: d.currentDay.id, tz: DEV_TZ}); }
   ST = d.currentDay ? compute(d.currentDay, d.events) : null; render(); refreshSheet();
   if (isAdmin() && !S.portsFilled && (d.days || []).length) setTimeout(portsBackfill, 1500);
-  setTimeout(hotelAlerts, 0); setTimeout(syncReminder, 600); }
+  setTimeout(hotelAlerts, 0); setTimeout(syncReminder, 600); setTimeout(chatPopup, 900); }
 
 /* ---------------- rendering ---------------- */
 function render(){
@@ -2149,7 +2156,7 @@ function modal({title, body, submit="Save", danger=false, onSubmit, extra="", on
   /* on touch screens only the number pad field takes focus, so the system keyboard does not pop up */
   if (first && !form.dataset.nofocus && (first.classList.contains("kpin") || matchMedia("(hover: hover) and (pointer: fine)").matches)) setTimeout(() => first.focus(), 30);
 }
-function closeModal(){ $("#modal-root").innerHTML = ""; sheetUnit = null; }
+function closeModal(){ $("#modal-root").innerHTML = ""; sheetUnit = null; if (S.chatNew) setTimeout(chatPopup, 400); }
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
 const normHM = v => { const d = String(v || "").replace(/\D/g, ""); if (d.length < 3 || d.length > 4) return null; const h = +d.slice(0, d.length - 2), m = +d.slice(-2); return h < 24 && m < 60 ? pad(h) + ":" + pad(m) : null; };
@@ -2714,7 +2721,7 @@ const HELP = {
     <li>Boats with an open issue show ⚠ on the Board. Hotel can read but not write.</li></ul>`},
   chat:{t:"Chat", b:`<p>Messages between Deck, Hotel and Tech for today’s tender day, live on every device.</p>
     <ul><li>The first time on a device, enter your <b>name and rank</b>. Several people share each login, so every message shows department, name and rank. <b>Change</b> it when someone else uses the device.</li>
-    <li><b>Enter</b> sends, <b>Shift+Enter</b> starts a new line.</li><li>A number on the Chat tab counts unread messages; a notice appears when one arrives on another page.</li>
+    <li><b>Enter</b> sends, <b>Shift+Enter</b> starts a new line.</li><li>A number on the Chat tab counts unread messages; a pop-up shows each new message when you are on another page (<b>Open chat</b> or <b>Later</b>).</li>
     <li>Each tender day has its own chat: a new day starts empty. Past chats are kept with their day in History.</li>
     <li><b>Deck</b>: <b>Clear chat…</b> deletes today’s messages for everyone (type CLEAR). Meant for tests or mistakes.</li>
     <li>For anything urgent or safety related use the radio: if the connection drops, messages arrive late.</li></ul>`},
@@ -3724,6 +3731,20 @@ function syncReminder(){
       if (m) m.addEventListener("click", () => { addEv("sync", null, {value: ST.ashore, match: true}, undefined, "CMC count matches · sync recorded"); closeModal(); }); },
     onSubmit: () => { setTimeout(syncModal, 50); }});
 }
+/* new chat message: a pop-up on every page except the Chat itself, never over another window (it waits until that is closed) */
+function chatPopup(){
+  const m = S.chatNew;
+  if (!m || CONFIG.standalone || !S.role || !S.data.currentDay || m.dayId !== S.data.currentDay.id) { S.chatNew = null; return; }
+  if (S.view === "chat" || m.t <= +(lsGet("tom.seen") || 0)) { S.chatNew = null; return; }
+  if ($("#modal-root").children.length) return;
+  S.chatNew = null;
+  const more = Math.max(0, unreadCount() - 1), dep = String(m.dept || "").toLowerCase(), from = dep ? dep[0].toUpperCase() + dep.slice(1) : "chat";
+  try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([200, 100, 200]); } catch(e){}
+  modal({title:"New chat message", submit:"Open chat",
+    body:`<div class="chatm"><b>From ${esc(from)}</b><span class="cmh"><b>${esc(m.name)}</b>${m.rank ? ` · ${esc(m.rank)}` : ""} · <b class="mono">${fmtT(m.t)}</b></span><p class="cmq">${esc(m.text)}</p>${more ? `<span class="cmore">+ ${more} more unread in Chat</span>` : ""}</div>`,
+    onOpen: f => { alertLook(f, "chat", "Later"); (f.closest(".modal") || f).classList.add("c-" + dep); },
+    onSubmit: () => { location.hash = "chat"; }});
+}
 function hotelAlerts(){
   if (!(S.role === "deck" || S.role === "admin") || !ST || !S.data.currentDay) return;
   const list = [["toursback", ST.toursBack, "All tours back", "All the tour groups are back. Guests still ashore are on their own."], ["opentender", ST.openTender, "Open Tender", "Guests no longer need tender tickets and go straight to the pontoon."]]
@@ -3892,7 +3913,7 @@ function route(){
   render(); window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
-setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "board") render(); syncReminder(); }, 30000);
+setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "board") render(); syncReminder(); chatPopup(); }, 30000);
 
 /* ---------------- boot ---------------- */
 (async function boot(){
