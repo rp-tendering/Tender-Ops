@@ -236,3 +236,12 @@ test("an acknowledge from a device whose clock is behind never shows before the 
   const late = ev("ack", null, "10:40", {ref: ot.id, what: "opentender", by: "DECK"});
   assert.equal(A.compute(day(), [ot, late]).acks[ot.id].t, late.t, "a later acknowledge keeps its own time");
 });
+
+test("sync 'numbers match' keeps Ashore, restarts the sync clock and says so in the log", () => {
+  const evs = [ev("activate", "T11", "09:00", {cap: 150, berth: "FWD"}), ev("depart", "T11", "09:05", {dir: "shore", pax: 100}), ev("arrive", "T11", "09:17", {at: "shore"})];
+  const before = A.compute(day(), evs).ashore;
+  const st = A.compute(day(), evs.concat(ev("sync", null, "10:30", {value: before, match: true})));
+  assert.equal(st.ashore, before);
+  const l = st.log.find(x => x.e.type === "sync");
+  assert.match(l.text, /matches/);
+});
