@@ -922,9 +922,12 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
 .dinfo > span.otchip.tbchip,.otchip.tbchip{background:#0f7b6c;border-color:#0f7b6c}
 .otchip em{font-style:normal;font-weight:600;font-size:11px;background:rgba(255,255,255,.22);border-radius:999px;padding:1px 7px;letter-spacing:0}
 .otchip em.ackwait{background:#fff;color:var(--crit)}
-.modal.alertbox{border:3px solid var(--accent)}
+.overlay.center{align-items:center}
+.modal.alertbox{--al:var(--accent);border:3px solid var(--al)}
+.modal.alertbox.al-ot{--al:var(--ok)} .modal.alertbox.al-tb{--al:var(--sea)} .modal.alertbox.al-sync{--al:var(--warn)}
+.modal.alertbox footer .btn.primary{background:var(--al);border-color:var(--al);color:#fff}
 .alertm{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.alertm > b{font-family:var(--f-display);font-size:34px;line-height:1;color:var(--accent)}
+.alertm > b{font-family:var(--f-display);font-size:34px;line-height:1;color:var(--al, var(--accent))}
 .alertm span{color:var(--muted)}
 .alertm p{margin:6px 0 0;font-size:15px}
 
@@ -3684,6 +3687,13 @@ function opsHTML(R){
 /* Hotel's announcements: Deck (and Admin) get a pop-up; one acknowledgement is enough for everyone */
 const ackTag = (st, a) => a.by !== "HOTEL" || !a.id ? "" : st.acks[a.id] ? `<em class="ackok" title="Acknowledged by ${esc(st.acks[a.id].by)} at ${fmtT(st.acks[a.id].t)}">✓ ${esc(st.acks[a.id].by)} ${fmtT(st.acks[a.id].t)}</em>` : `<em class="ackwait">awaiting Bridge</em>`;
 S.alertOpen = null;
+/* the Bridge pop-ups (Open Tender, All tours back, sync reminder): same box, centred on every screen, one colour each.
+   later = label of the footer button that closes it; null removes that button */
+function alertLook(f, kind, later){
+  f.dataset.nofocus = 1; const x = f.closest(".modal") || f; x.classList.add("alertbox", "al-" + kind);
+  const o = x.closest(".overlay"); if (o) o.classList.add("center");
+  const c = x.querySelector('footer button[data-close]'); if (c){ if (later) c.textContent = later; else c.remove(); }
+}
 /* Deck: reminder when the last sync with the CMC count is more than an hour old, while boats are working */
 const SYNC_REMIND_MIN = 60, SYNC_SNOOZE_MIN = 15;
 function syncLate(st, now = Date.now()){
@@ -3697,9 +3707,10 @@ function syncReminder(){
   const L = syncLate(ST), key = "tom.syncSnooze." + S.data.currentDay.id;
   if (!L || Date.now() < +(lsGet(key) || 0)) return;
   lsSet(key, String(Date.now() + SYNC_SNOOZE_MIN * 60000));
+  try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([250, 120, 250, 120, 400]); } catch(e){}
   modal({title:"Sync reminder", submit:"Sync now",
     body:`<div class="alertm"><b>Sync Ashore</b><span>${L.last != null ? `last sync at <b class="mono">${fmtT(L.last)}</b> · ${fmtDur(L.ago)} ago` : `no sync yet · first trip ${fmtDur(L.ago)} ago`}</span><p>Check the off-ship count on CMC and sync it, so Ashore and the return estimate stay right.</p></div>`,
-    onOpen: f => { f.dataset.nofocus = 1; const c = (f.closest(".modal") || f).querySelector('footer button[data-close]'); if (c) c.textContent = `Later (${SYNC_SNOOZE_MIN} min)`; },
+    onOpen: f => alertLook(f, "sync", `Later (${SYNC_SNOOZE_MIN} min)`),
     onSubmit: () => { setTimeout(syncModal, 50); }});
 }
 function hotelAlerts(){
@@ -3713,7 +3724,7 @@ function hotelAlerts(){
   try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([250, 120, 250, 120, 400]); } catch(e){}
   modal({title:`${name} · from Hotel`, submit:"Acknowledge",
     body:`<div class="alertm"><b>${name}</b><span>declared by HOTEL at <b class="mono">${fmtT(a.since)}</b></span><p>${txt}</p></div><p class="hint" style="margin:0">One acknowledgement from any Bridge device is enough: Hotel sees it straight away.</p>`,
-    onOpen: f => { f.dataset.nofocus = 1; const x = f.closest(".modal") || f; x.classList.add("alertbox"); const c = x.querySelector('footer button[data-close]'); if (c) c.remove(); },
+    onOpen: f => alertLook(f, what === "toursback" ? "tb" : "ot", null),
     onSubmit: () => { addEv("ack", null, {ref: a.id, what, by: DEPT[S.role]}); S.alertOpen = null; toast(`${name} acknowledged`); setTimeout(hotelAlerts, 400); }});
 }
 
