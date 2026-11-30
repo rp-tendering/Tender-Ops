@@ -223,3 +223,16 @@ test("demo days: the closed day ends with everyone back on board", () => {
   assert.equal(st.paxOut, st.paxBack); assert.equal(st.ashore, 0); assert.equal(st.onTenders, 0);
   assert.equal(st.aboard, st.total);
 });
+
+/* ---------------- acknowledge of Open Tender / All tours back ---------------- */
+
+test("an acknowledge from a device whose clock is behind never shows before the event it answers", () => {
+  const ot = ev("opentender", null, "10:33", {on: true, by: "HOTEL"});
+  const early = Object.assign(ev("ack", null, "10:32", {ref: ot.id, what: "opentender", by: "DECK"}), {c: 0});
+  const st = A.compute(day(), [ot, early]);
+  assert.ok(st.acks[ot.id].t >= ot.t, "ack time is not before Open Tender");
+  assert.equal(A.fmtT(st.acks[ot.id].t), A.fmtT(ot.t));
+  assert.deepEqual(plain(st.log.map(l => l.e.type)), ["opentender", "ack"], "in the log the acknowledge comes after Open Tender");
+  const late = ev("ack", null, "10:40", {ref: ot.id, what: "opentender", by: "DECK"});
+  assert.equal(A.compute(day(), [ot, late]).acks[ot.id].t, late.t, "a later acknowledge keeps its own time");
+});

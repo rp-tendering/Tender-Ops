@@ -1061,7 +1061,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1157,7 +1157,9 @@ function compute(day, events){
   const pont = pontoonsOf(day);
   const cycles = [], log = [], drivers = new Set(), legs = {tOut:[], pier:[], tIn:[], ship:[], round:[]}, trips = [], changes = [];
   let firstLowered = null, lastHoisted = null, recovery = {on:false, since:null}, lastDep = null, openTender = {on:false, since:null, by:""}, toursBack = {on:false, since:null, by:""}; const acks = {};
-  const evs = (events || []).slice().sort((a,b) => a.t - b.t || a.c - b.c);
+  /* each device stamps its own clock: an acknowledge never shows before the Open Tender / All tours back it answers */
+  const refT = {}; (events || []).forEach(e => { if ((e.type === "opentender" || e.type === "toursback") && e.on) refT[e.id] = e.t; });
+  const evs = (events || []).map(e => e.type === "ack" && refT[e.ref] != null && e.t <= refT[e.ref] ? Object.assign({}, e, {t: refT[e.ref] + 1}) : e).sort((a,b) => a.t - b.t || a.c - b.c);
   const atBerth = (u, b) => { u.loc = "ship"; u.dir = null; u.berth = b; };
   for (const e of evs){
     let u = units[e.unit], text = "", kind = e.type, pax = null, meta = null;
