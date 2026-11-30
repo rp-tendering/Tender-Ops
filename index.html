@@ -3709,7 +3709,7 @@ function syncReminder(){
   lsSet(key, String(Date.now() + SYNC_SNOOZE_MIN * 60000));
   try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([250, 120, 250, 120, 400]); } catch(e){}
   modal({title:"Sync reminder", submit:"Sync now",
-    body:`<div class="alertm"><b>Sync Ashore</b><span>${L.last != null ? `last sync at <b class="mono">${fmtT(L.last)}</b> · ${fmtDur(L.ago)} ago` : `no sync yet · first trip ${fmtDur(L.ago)} ago`}</span><p>Check the off-ship count on CMC and sync it, so Ashore and the return estimate stay right.</p></div>`,
+    body:`<div class="alertm"><b>Sync Ashore</b><span>${L.last != null ? `last sync at <b class="mono">${fmtT(L.last)}</b> · ${fmtDur(L.ago)} ago` : `no sync yet · first trip ${fmtDur(L.ago)} ago`}</span><p>Check the off-ship count on CMC and sync it. Best time: when no tender is alongside the ship.</p></div>`,
     onOpen: f => alertLook(f, "sync", `Later (${SYNC_SNOOZE_MIN} min)`),
     onSubmit: () => { setTimeout(syncModal, 50); }});
 }
