@@ -1077,7 +1077,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 41;
+const APP_VERSION = 42;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2114,7 +2114,7 @@ function historyHTML(){
 function loginHTML(){
   return `<div class="wrap login"><form id="loginForm" autocomplete="on">
     <div style="display:flex;gap:10px;align-items:center">${boatSVG(false).replace('class="boat ', 'style="width:80px" class="boat ')}<h1>Tendering<br>Operations</h1></div>
-    <div class="fld"><span>Access</span><select id="lgRole"><option value="deck">Deck</option><option value="hotel">Hotel</option><option value="tech">Tech</option><option value="shore">Shoreside</option><option value="admin">Admin</option></select></div>
+    <div class="fld"><span>Account</span><input id="lgRole" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required></div>
     <div class="fld"><span>Password</span><input id="lgPw" type="password" autocomplete="current-password" enterkeyhint="go" required></div>
     <div class="err" id="lgErr" role="alert"></div>
     <button class="btn primary" type="submit">Sign in</button>
@@ -2123,11 +2123,15 @@ function loginHTML(){
 function bindLogin(){
   const f = $("#loginForm"); if (!f) return;
   /* Enter in the password signs in straight away, on every keyboard */
+  $("#lgRole").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); $("#lgPw").focus(); } });
   $("#lgPw").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event("submit", {cancelable:true})); } });
   f.addEventListener("submit", async ev => {
     ev.preventDefault(); $("#lgErr").textContent = "";
-    try { await S.store.signIn($("#lgRole").value, $("#lgPw").value); }
-    catch(e){ const c = e.code || ""; $("#lgErr").textContent = c.includes("too-many") ? "Too many attempts from this network. Wait a while, or try from another connection." : /password|credential|user/i.test(c + e.message) ? "Wrong password for this access." : (e.message || "Sign-in failed"); }
+    /* the account is typed in full, upper or lower case; no list of accounts is shown, and a wrong name or password gives the same message */
+    const BAD = "Wrong account or password.", name = $("#lgRole").value.trim().toLowerCase(), role = name === "shoreside" ? "shore" : name;
+    if (!Object.prototype.hasOwnProperty.call(CONFIG.accounts, role)){ $("#lgPw").value = ""; $("#lgErr").textContent = BAD; return; }
+    try { await S.store.signIn(role, $("#lgPw").value); }
+    catch(e){ const c = e.code || ""; $("#lgPw").value = ""; $("#lgErr").textContent = c.includes("too-many") ? "Too many attempts from this network. Wait a while, or try from another connection." : c.includes("network") ? "Cannot reach the server. Check the connection and try again." : BAD; }
   });
 }
 
