@@ -1076,7 +1076,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 37;
+const APP_VERSION = 38;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -3076,7 +3076,7 @@ function reportsHTML(){
   const d = repDay(), evs = repEvents();
   if (evs == null){ if (!S.rep.loading){ S.rep.loading = true; repLoad(d.id).finally(() => S.rep.loading = false); } }
   const head = `<div class="rp-head"><button class="btn" data-act="rep-back">← History</button><h2>Day report</h2>${repModeSeg()}<select class="f" data-act="rep-day" aria-label="Tender day">${days.map(x => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.port)} · ${fmtDate(x.date)}${x.status === "open" ? " · today" : ""}</option>`).join("")}</select><span class="sp"></span>
-    ${canEditClosed(d) && evs ? `<button class="btn" data-act="rep-add">Add missing entry</button>` : ""}${d.status === "closed" && S.role === "admin" && !CONFIG.standalone ? (deckEditOpen(d) ? `<span class="chip deckedit">Deck can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b><button class="otx" data-act="deck-edit-off" aria-label="Stop Deck edits" title="Stop Deck edits">✕</button></span>` : `<button class="btn" data-act="deck-edit">Allow Deck edits…</button>`) : ""}${d.status === "closed" && S.role === "deck" && deckEditOpen(d) ? `<span class="chip deckedit">You can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b></span>` : ""}${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></div>`;
+    ${isAdmin() && d.status === "closed" && evs ? `<button class="btn" data-act="rep-add">Add missing entry</button>` : ""}${d.status === "closed" && S.role === "admin" && !CONFIG.standalone ? (deckEditOpen(d) ? `<span class="chip deckedit">Deck can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b><button class="otx" data-act="deck-edit-off" aria-label="Stop Deck edits" title="Stop Deck edits">✕</button></span>` : `<button class="btn" data-act="deck-edit">Allow Deck edits…</button>`) : ""}${d.status === "closed" && S.role === "deck" && deckEditOpen(d) ? `<span class="chip deckedit">You can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b></span>` : ""}${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></div>`;
   if (!evs) return `<section class="panel">${head}<p>Loading…</p></section>`;
   const R = reportOf(d, evs), st = R.st;
   const tenderRow = r => `<tr class="${r.u.kind === "shore" ? "shore" : ""}${notUsed(r) ? " unused" : ""}"><td><b>${esc(r.u.full)}</b>${notUsed(r) ? ` <span class="nu">not used</span>` : ""}</td><td class="mono">${fmtT(r.first)}</td><td class="mono">${r.last ? fmtT(r.last) : (r.segs.length ? (r.u.kind === "shore" ? "on service" : "in water") : "—")}</td><td class="mono num">${hhmm(r.water)}${r.relowered ? ` <span class="pill">×${r.segs.length}</span>` : ""}${r.u.kind === "shore" ? `<small class="onsvc">on service</small>` : ""}</td>
@@ -3947,7 +3947,7 @@ document.addEventListener("click", e => {
         onConfirm: () => { try { S.store.importAll(txt); S.hist = null; S.histEvents = null; toast("Backup restored"); } catch(e){ toast(e.message); } }}); }).catch(() => toast("Not a valid backup file")); }; inp.click(); break; }
     case "log-sort": lsSet("tom.logOld", logOldFirst() ? "0" : "1"); render(); break;
     case "rep-sort": S.rep.newest = !S.rep.newest; render(); break;
-    case "rep-add": { const d = repDay(); if (canEditClosed(d)) addMissingModal(d); break; }
+    case "rep-add": { const d = repDay(); if (d && d.status === "closed" && isAdmin()) addMissingModal(d); break; }
     case "deck-edit": { const d = repDay(); if (d && S.role === "admin") deckEditModal(d); break; }
     case "deck-edit-off": { const d = repDay(); if (d && S.role === "admin"){ S.store.saveDay({id: d.id, deckEditUntil: 0}); d.deckEditUntil = 0; toast("Deck edits stopped"); render(); } break; }
     case "rep-edit-ev": { const d = repDay(), ev = repEvents(); if (canEditClosed(d) && ev) editEvModal(el.dataset.id, {d, st: compute(d, ev), closed: true}); break; }
