@@ -80,6 +80,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .icon-btn:hover{background:var(--surface-2)}
 .demo{background:var(--accent-soft);border-bottom:1px solid var(--line);font-size:13px}
 .demo .wrap{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-block:6px}
+.sortbtn{border:0;background:none;padding:0;font:inherit;color:inherit;font-weight:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;white-space:nowrap}.sortbtn span{font-size:.8em;margin-left:3px;color:var(--accent)}.sortbtn .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--surface)}
 .seg button{border:0;background:none;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
@@ -1074,7 +1075,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 35;
+const APP_VERSION = 36;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1247,9 +1248,9 @@ function compute(day, events){
         text = `Pontoons: ${pont.side} · FWD ${pont.FWD ? "open" : "closed"} · MIDSHIP ${pont.MID ? "open" : "closed"}`;
         break;
       case "opentender": if (e.on && openTender.on){ alias[e.id] = openTender.id; kind = "dup"; text = `Open Tender already declared at ${fmtT(openTender.since)} · ${e.by || ""} (not counted)`; break; }
-        openTender = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `OPEN TENDER declared · ${e.by || ""}` : `Open Tender cancelled · ${e.by || ""}`; break;
+        openTender = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `OPEN TENDER declared · ${e.by || ""}${e.late ? " · added later" : ""}` : `Open Tender cancelled · ${e.by || ""}`; break;
       case "toursback": if (e.on && toursBack.on){ alias[e.id] = toursBack.id; kind = "dup"; text = `All tours back already declared at ${fmtT(toursBack.since)} · ${e.by || ""} (not counted)`; break; }
-        toursBack = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `ALL TOURS BACK · ${e.by || ""}` : `All tours back cancelled · ${e.by || ""}`; break;
+        toursBack = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `ALL TOURS BACK · ${e.by || ""}${e.late ? " · added later" : ""}` : `All tours back cancelled · ${e.by || ""}`; break;
       case "ack": { const ref = alias[e.ref] || e.ref; acks[ref] = acks[ref] || {t: e.t, by: e.by || ""}; kind = "ack"; text = `${e.what === "toursback" ? "All tours back" : "Open Tender"} acknowledged · ${e.by || ""}`; break; }
       case "recovery": recovery = {on: !!e.on, since: e.on ? e.t : null}; kind = "pont"; text = e.on ? "Recovery started" : "Recovery ended"; break;
       case "cap": u.cap = e.cap; text = `Max load set to ${e.cap}`; break;
@@ -1997,8 +1998,11 @@ function rowHTML(u){
   return `<div class="grow${u.flag ? " fl-" + u.flag.status : ""}${S.edit && isAdmin() ? " editing" : ""}">${cb}<div class="cs"${ec("ship")}>${cell("ship")}</div><div class="ct"${ec("transit")}>${cell("transit")}</div><div class="ch"${ec("shore")}>${cell("shore")}</div><div class="ca">${acts}</div></div>`;
 }
 
+/* log order: tap "Time" to switch newest first / oldest first. Today's log remembers it on this device */
+const logOldFirst = () => lsGet("tom.logOld") === "1";
+const sortBtn = (act, newest) => `<button type="button" class="sortbtn" data-act="${act}" title="${newest ? "Newest first · tap for oldest first" : "Oldest first · tap for newest first"}">Time <span aria-hidden="true">${newest ? "▼" : "▲"}</span><span class="sr">${newest ? "newest first" : "oldest first"}</span></button>`;
 function logRows(st, opts){
-  const rows = st.log.filter(l => opts.unit === "all" || l.unitName === opts.unit).slice().reverse();
+  const rows = st.log.filter(l => opts.unit === "all" || l.unitName === opts.unit).slice(); if (!logOldFirst()) rows.reverse();
   if (!rows.length) return `<tr><td colspan="6" style="color:var(--muted)">Nothing logged yet.</td></tr>`;
   return rows.map(l => `<tr class="k-${l.kind}"><td class="t">${fmtT(l.e.t)}</td><td class="u">${esc(fullName(l.unitName))}</td><td>${esc(l.text)}</td>
     <td class="num">${l.pax != null ? l.pax : ""}</td><td>${esc(l.driver || "")}</td>
@@ -2019,7 +2023,7 @@ function logHTML(){
       <div class="filters"><select class="f" id="logUnit" data-act="log-unit" aria-label="Filter by unit"><option value="all">All units</option>${names.map(n => `<option value="${esc(n)}" ${S.logUnit === n ? "selected" : ""}>${esc(fullName(n))}</option>`).join("")}</select>
       ${isAdmin() ? `<button class="btn" data-act="undo-last">Undo last</button><button class="btn danger" data-act="reset-day">Reset board…</button>` : ""}<button class="btn" data-act="rep-today">Day report</button>${isAdmin() ? `<button class="btn danger" data-act="close-day">Close day…</button>` : ""}</div></div>
     <div class="sumgrid">${sumTiles(summaryOf(st))}</div>
-    <div class="tablebox"><table><thead><tr><th>Time</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th>${isAdmin() ? "<th></th>" : ""}</tr></thead>
+    <div class="tablebox"><table><thead><tr><th>${sortBtn("log-sort", !logOldFirst())}</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th>${isAdmin() ? "<th></th>" : ""}</tr></thead>
     <tbody>${logRows(st, {unit:S.logUnit, edit:isAdmin()})}</tbody></table></div></section>`;
 }
 function issueUnits(){
@@ -2108,13 +2112,15 @@ function loginHTML(){
   return `<div class="wrap login"><form id="loginForm" autocomplete="on">
     <div style="display:flex;gap:10px;align-items:center">${boatSVG(false).replace('class="boat ', 'style="width:80px" class="boat ')}<h1>Tendering<br>Operations</h1></div>
     <div class="fld"><span>Access</span><select id="lgRole"><option value="deck">Deck</option><option value="hotel">Hotel</option><option value="tech">Tech</option><option value="shore">Shoreside</option><option value="admin">Admin</option></select></div>
-    <div class="fld"><span>Password</span><input id="lgPw" type="password" autocomplete="current-password" required></div>
+    <div class="fld"><span>Password</span><input id="lgPw" type="password" autocomplete="current-password" enterkeyhint="go" required></div>
     <div class="err" id="lgErr" role="alert"></div>
     <button class="btn primary" type="submit">Sign in</button>
     <span class="lgfoot">${esc(CONFIG.shipName)} · tendering operations<br><i class="credit">made by Erio</i></span></form></div>`;
 }
 function bindLogin(){
   const f = $("#loginForm"); if (!f) return;
+  /* Enter in the password signs in straight away, on every keyboard */
+  $("#lgPw").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event("submit", {cancelable:true})); } });
   f.addEventListener("submit", async ev => {
     ev.preventDefault(); $("#lgErr").textContent = "";
     try { await S.store.signIn($("#lgRole").value, $("#lgPw").value); }
@@ -2165,6 +2171,26 @@ const normHM = v => { const d = String(v || "").replace(/\D/g, ""); if (d.length
 const hmInput = (id, val, extra="") => `<input id="${id}" class="hm mono" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" value="${esc(val)}" ${extra}>`;
 const timeField = (id, ms, label="Time (24h)") => `<label class="fld"><span>${label}</span>${hmInput(id, fmtT(ms ?? Date.now()), `data-init="${fmtT(ms ?? Date.now())}"`)}</label>`;
 document.addEventListener("focusout", e => { if (e.target.classList && e.target.classList.contains("hm")){ const n = normHM(e.target.value); if (n) e.target.value = n; } });
+/* closed day: Deck/Admin add a key moment nobody logged (All tours back, Open Tender). Marked "added later"; no acknowledge asked */
+function addMissingModal(d){
+  const evs = repEvents() || [], st = compute(d, evs);
+  const opt = (v, l, on) => `<button type="button" data-k="${v}" aria-pressed="${v === "toursback"}">${l}${on ? `<small>already at ${fmtT(on)}</small>` : ""}</button>`;
+  modal({title:`Add missing entry · ${d.port}`, submit:"Add",
+    body:`<div class="choice" id="amK" role="group" aria-label="Entry" style="grid-template-columns:1fr 1fr;margin-bottom:10px">${opt("toursback", "All tours back", st.toursBack.on && st.toursBack.since)}${opt("opentender", "Open Tender", st.openTender.on && st.openTender.since)}</div>
+      <label class="fld"><span>Time (24h) on ${esc(d.date)}</span>${hmInput("amT", "", "")}</label>
+      <p class="hint" style="margin:0">Goes into the log as “added later · ${DEPT[S.role]}”. Chart, report and Excel update straight away.</p><div class="err" id="amErr" role="alert"></div>`,
+    onOpen: f => f.querySelectorAll("#amK button").forEach(b => b.addEventListener("click", () => f.querySelectorAll("#amK button").forEach(x => x.setAttribute("aria-pressed", String(x === b))))),
+    onSubmit: f => {
+      const type = (f.querySelector('#amK [aria-pressed="true"]') || {}).dataset?.k || "toursback", hm = normHM(f.querySelector("#amT").value);
+      const already = type === "toursback" ? st.toursBack.on : st.openTender.on;
+      if (!hm){ f.querySelector("#amErr").textContent = "Write the time, e.g. 18:28."; return false; }
+      if (already){ f.querySelector("#amErr").textContent = `${type === "toursback" ? "All tours back" : "Open Tender"} is already in this day’s log.`; return false; }
+      const e = {id:"e" + uid(), c:seq(), type, unit:null, t: hmToMs(d.date, hm), on:true, by: DEPT[S.role], late:true};
+      S.store.addEvent(d.id, e);
+      if (!(S.data.currentDay && S.data.currentDay.id === d.id)) S.rep.ev = evs.concat([e]);
+      toast(`${type === "toursback" ? "All tours back" : "Open Tender"} ${hm} added`); setTimeout(render, 0);
+    }});
+}
 function readTime(form, id, dayDate, fallback){
   const el = form.querySelector("#" + id); if (!el) return fallback ?? Date.now();
   const v = normHM(el.value);
@@ -2991,7 +3017,7 @@ function repLogRows(R){
   return {all, list};
 }
 function repLogBody(R){
-  const {all, list} = repLogRows(R);
+  const {all} = repLogRows(R), list = repLogRows(R).list.slice(); if (S.rep.newest) list.reverse();
   return {count: `${list.length} of ${all.length} entries`, rows: list.length ? list.map(l => `<tr class="k-${l.kind}"><td class="t">${fmtT(l.e.t)}</td><td class="u">${esc(fullName(l.unitName))}</td><td>${esc(l.text)}</td><td class="num">${l.pax != null ? l.pax : ""}</td><td>${esc(l.driver || "")}</td></tr>`).join("")
     : `<tr><td colspan="5" style="color:var(--muted)">No entries match these filters.</td></tr>`};
 }
@@ -3020,7 +3046,7 @@ function reportsHTML(){
   const d = repDay(), evs = repEvents();
   if (evs == null){ if (!S.rep.loading){ S.rep.loading = true; repLoad(d.id).finally(() => S.rep.loading = false); } }
   const head = `<div class="rp-head"><button class="btn" data-act="rep-back">← History</button><h2>Day report</h2>${repModeSeg()}<select class="f" data-act="rep-day" aria-label="Tender day">${days.map(x => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.port)} · ${fmtDate(x.date)}${x.status === "open" ? " · today" : ""}</option>`).join("")}</select><span class="sp"></span>
-    ${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></div>`;
+    ${isAdmin() && d.status === "closed" && evs ? `<button class="btn" data-act="rep-add">Add missing entry</button>` : ""}${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></div>`;
   if (!evs) return `<section class="panel">${head}<p>Loading…</p></section>`;
   const R = reportOf(d, evs), st = R.st;
   const tenderRow = r => `<tr class="${r.u.kind === "shore" ? "shore" : ""}${notUsed(r) ? " unused" : ""}"><td><b>${esc(r.u.full)}</b>${notUsed(r) ? ` <span class="nu">not used</span>` : ""}</td><td class="mono">${fmtT(r.first)}</td><td class="mono">${r.last ? fmtT(r.last) : (r.segs.length ? (r.u.kind === "shore" ? "on service" : "in water") : "—")}</td><td class="mono num">${hhmm(r.water)}${r.relowered ? ` <span class="pill">×${r.segs.length}</span>` : ""}${r.u.kind === "shore" ? `<small class="onsvc">on service</small>` : ""}</td>
@@ -3044,7 +3070,7 @@ function reportsHTML(){
       <div class="rp-flt"><span class="lbl">Unit</span>${[["all","All"], ...unitNames.map(n => [n, n])].map(([v, l]) => `<button class="fchip" data-act="rep-unit" data-v="${esc(v)}" aria-pressed="${S.rep.unit === v}">${esc(l)}</button>`).join("")}</div>
       <div class="rp-flt"><span class="lbl">Type</span>${REP_KINDS.map(([v, l]) => `<button class="fchip" data-act="rep-kind" data-v="${v}" aria-pressed="${S.rep.kind === v}">${l}</button>`).join("")}
         <input class="f" id="repQ" type="search" placeholder="Search driver, event, time…" value="${esc(S.rep.q)}" aria-label="Search the log"><span class="rp-count" id="repCount">${L.count}</span></div>
-      <div class="tablebox"><table><thead><tr><th>Time</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th></tr></thead><tbody id="repRows">${L.rows}</tbody></table></div>
+      <div class="tablebox"><table><thead><tr><th>${sortBtn("rep-sort", !!S.rep.newest)}</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th></tr></thead><tbody id="repRows">${L.rows}</tbody></table></div>
       <p class="hint" style="margin:0">Excel has the full log; the PDF can add it. Both use the filters shown here.</p></div>${repChatHTML(d)}</section>`;
 }
 document.addEventListener("input", e => { if (e.target && e.target.id === "repQ"){ S.rep.q = e.target.value; const d = repDay(), ev = repEvents(); if (!d || !ev) return; const L = repLogBody(reportOf(d, ev)); $("#repRows").innerHTML = L.rows; $("#repCount").textContent = L.count; } });
@@ -3889,6 +3915,9 @@ document.addEventListener("click", e => {
     case "backup-import": { const inp = $("#backupFile"); if (!inp) break; inp.value = ""; inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return;
       f.text().then(txt => { JSON.parse(txt); confirmTyped({title:"Restore backup", text:"This replaces ALL data on this device with the backup file.", word:"RESTORE", button:"Restore",
         onConfirm: () => { try { S.store.importAll(txt); S.hist = null; S.histEvents = null; toast("Backup restored"); } catch(e){ toast(e.message); } }}); }).catch(() => toast("Not a valid backup file")); }; inp.click(); break; }
+    case "log-sort": lsSet("tom.logOld", logOldFirst() ? "0" : "1"); render(); break;
+    case "rep-sort": S.rep.newest = !S.rep.newest; render(); break;
+    case "rep-add": { const d = repDay(); if (d && isAdmin()) addMissingModal(d); break; }
     case "hist-back": S.hist = null; S.histEvents = null; render(); break;
     case "csv-hist": { const d = S.data.days.find(x => x.id === S.hist); if (d && S.histEvents) csvFor(d, compute(d, S.histEvents)); break; }
   }
