@@ -88,10 +88,11 @@ body::before{background:var(--pr-navy)}
 .top .icon-btn{color:#fff;border-color:rgba(255,255,255,.35);background:transparent}
 .top .tabs{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}
 .top .tabs a{color:#bcd4ea}
-.top .tabs a[aria-current="page"]{background:var(--pr-sky);color:#062040}
+.top .tabs a[aria-current="page"]{background:#fff;color:#0b2545}
 /* off ship tile: navy with light blue number */
 .m.ashore{background:var(--pr-navy)}
-.m.ashore .v{color:var(--pr-sky)}
+.m.ashore .v{color:#fff}
+.m.ashore .s.synclate{color:#ffb35c}
 .m.ashore .sync{border-color:rgba(255,255,255,.4)}
 .demo{background:var(--accent-soft)}
 /* the tenders keep their own colours (orange canopy, dark outline, blue sea line) */
