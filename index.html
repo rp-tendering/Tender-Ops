@@ -198,6 +198,11 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .who .livechip,.who .sobtn{display:none}
 .acctbtn{cursor:pointer;font-family:inherit}
 .acctbtn::after{content:"▾";margin-left:4px;font-size:.85em}
+.acctmenu-wrap{position:fixed;inset:0;z-index:60}
+.acctmenu{position:fixed;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(6,14,22,.28);padding:14px;display:flex;flex-direction:column;gap:12px}
+.acctmenu .am-h{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:13px}
+.acctmenu .am-so{width:100%;min-height:44px;justify-content:center}
+.modal.acctbox{width:min(360px,100%)}
 .themebtn{display:inline-flex;align-items:center;justify-content:center;width:34px;padding:0}
 .grow.head .cb{flex-direction:row;align-items:center;gap:8px}
 .grow.head .hbtn{width:26px;height:26px;min-width:26px;border-radius:50%;font-size:13px;padding:0}
@@ -1087,7 +1092,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 43;
+const APP_VERSION = 44;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1744,7 +1749,7 @@ function setData(d){
   if (d.currentDay && !dayTZ() && isAdmin() && DEV_TZ != null && S.tzSavedFor !== d.currentDay.id){ S.tzSavedFor = d.currentDay.id; S.store.saveDay({id: d.currentDay.id, tz: DEV_TZ}); }
   ST = d.currentDay ? compute(d.currentDay, d.events) : null; render(); refreshSheet();
   if (isAdmin() && !S.portsFilled && (d.days || []).length) setTimeout(portsBackfill, 1500);
-  setTimeout(hotelAlerts, 0); setTimeout(syncReminder, 600); setTimeout(chatPopup, 900); }
+  setTimeout(() => { hotelAlerts(); nextPopup(); }, 0); }
 
 /* ---------------- rendering ---------------- */
 function render(){
@@ -1872,10 +1877,26 @@ function heartbeat(){ if (!S.role || S.role === "admin" || !S.store || !S.store.
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") heartbeat(); });
 setInterval(heartbeat, 60000);
 /* phones: the department badge opens this small window with Sign out, so the header stays on one row */
-function acctModal(){
+function acctModal(btn){
+  if (btn) return acctMenu(btn);
   modal({title:`Signed in · ${DEPT[S.role]}`, submit:"Sign out", danger:true,
     body:`<p class="hint" style="margin:0">This device is signed in to the <b>${DEPT[S.role]}</b> account.</p>`,
+    onOpen: f => { f.dataset.nofocus = 1; const o = f.closest(".overlay"); if (o) o.classList.add("center"); f.classList.add("acctbox"); },
     onSubmit: () => { S.store.signOut(); }});
+}
+/* small menu that opens right under the department badge; a tap anywhere else closes it */
+function acctMenu(btn){
+  const old = $("#acctMenu"); if (old){ old.remove(); return; }
+  const r = btn.getBoundingClientRect(), w = Math.min(260, innerWidth - 24);
+  const m = document.createElement("div"); m.id = "acctMenu"; m.className = "acctmenu-wrap";
+  m.innerHTML = `<div class="acctmenu d-${S.role}" role="menu" style="top:${Math.round(r.bottom + 8)}px;left:${Math.round(Math.max(12, Math.min(r.right - w, innerWidth - w - 12)))}px;width:${w}px">
+    <div class="am-h"><span>Signed in as</span><b class="chip role d-${S.role}">${DEPT[S.role]}</b></div>
+    <button class="btn danger am-so" role="menuitem" data-am="signout">Sign out</button></div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); removeEventListener("scroll", close, true); removeEventListener("resize", close); };
+  m.addEventListener("click", e => { const b = e.target.closest("[data-am]"); if (b){ close(); S.store.signOut(); } else if (!e.target.closest(".acctmenu")) close(); });
+  addEventListener("scroll", close, true); addEventListener("resize", close);
+  setTimeout(() => { const b = m.querySelector(".am-so"); if (b) b.focus(); }, 30);
 }
 function onlineModal(){
   const L = onlineList(), n = d => L.filter(x => (x.dept || "").toUpperCase() === d.toUpperCase()).length;
@@ -2172,7 +2193,7 @@ document.addEventListener("visibilitychange", keepAwake);
 /* ---------------- modal ---------------- */
 let sheetUnit = null;
 function modal({title, body, submit="Save", danger=false, onSubmit, extra="", onOpen}){
-  const root = $("#modal-root");
+  const root = $("#modal-root"); const am = document.getElementById("acctMenu"); if (am) am.remove();
   root.innerHTML = `<div class="overlay" data-close="1"><form class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate>
     <header><h3>${esc(title)}</h3><button type="button" class="icon-btn" data-close="1" aria-label="Close">✕</button></header>
     <div class="mb">${body}</div>
@@ -2187,8 +2208,15 @@ function modal({title, body, submit="Save", danger=false, onSubmit, extra="", on
   /* on touch screens only the number pad field takes focus, so the system keyboard does not pop up */
   if (first && !form.dataset.nofocus && (first.classList.contains("kpin") || matchMedia("(hover: hover) and (pointer: fine)").matches)) setTimeout(() => first.focus(), 30);
 }
-function closeModal(){ $("#modal-root").innerHTML = ""; sheetUnit = null; if (S.chatNew) setTimeout(chatPopup, 400); }
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+function closeModal(){ const wasHotel = !!document.querySelector("#modal-root .al-ot, #modal-root .al-tb"); $("#modal-root").innerHTML = ""; sheetUnit = null; clearTimeout(S.nextPopT); S.nextPopT = setTimeout(() => nextPopup(wasHotel), 400); }
+/* pop-ups never stack: one at a time, the next waiting one shows when the window is closed, in this order: Hotel (Open Tender / All tours back), sync reminder, chat */
+function nextPopup(skipHotel){
+  if (!S.role || $("#modal-root").children.length) return;
+  if (!skipHotel) hotelAlerts();
+  if (!$("#modal-root").children.length) syncReminder();
+  if (!$("#modal-root").children.length) chatPopup();
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape"){ closeModal(); const am = document.getElementById("acctMenu"); if (am) am.remove(); } });
 
 const normHM = v => { const d = String(v || "").replace(/\D/g, ""); if (d.length < 3 || d.length > 4) return null; const h = +d.slice(0, d.length - 2), m = +d.slice(-2); return h < 24 && m < 60 ? pad(h) + ":" + pad(m) : null; };
 const hmInput = (id, val, extra="") => `<input id="${id}" class="hm mono" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" value="${esc(val)}" ${extra}>`;
@@ -3871,7 +3899,7 @@ document.addEventListener("click", e => {
       break; }
     case "theme": { lsSet("tb.theme", isDark() ? "light" : "dark"); applyTheme(); render(); break; }
     case "signout": S.store.signOut(); break;
-    case "acct": acctModal(); break;
+    case "acct": acctModal(el); break;
     case "demo-role": S.role = el.dataset.r; render(); break;
     case "demo-reset": S.store.reset(); toast("Sample data reloaded"); break;
     case "open-day": dayModal(null); break;
@@ -3999,7 +4027,7 @@ function route(){
   render(); window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
-setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "board") render(); syncReminder(); chatPopup(); }, 30000);
+setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "board") render(); nextPopup(); }, 30000);
 
 /* ---------------- boot ---------------- */
 (async function boot(){
