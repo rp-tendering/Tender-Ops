@@ -80,6 +80,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .icon-btn:hover{background:var(--surface-2)}
 .demo{background:var(--accent-soft);border-bottom:1px solid var(--line);font-size:13px}
 .demo .wrap{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-block:6px}
+.chip.deckedit{display:inline-flex;align-items:center;gap:6px;background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
 .sortbtn{border:0;background:none;padding:0;font:inherit;color:inherit;font-weight:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;white-space:nowrap}.sortbtn span{font-size:.8em;margin-left:3px;color:var(--accent)}.sortbtn .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--surface)}
 .seg button{border:0;background:none;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer}
@@ -1075,7 +1076,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 36;
+const APP_VERSION = 37;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1267,6 +1268,7 @@ function compute(day, events){
       default: continue;
     }
     if (u && u.driver) drivers.add(u.driver);
+    if (e.edBy) text += ` · edited by ${e.edBy}`;
     log.push({e, meta, unitName: u ? u.name : "—", unitId: u ? u.id : null, text, kind, pax, driver: (e.type === "depart" || e.type === "activate") ? (u ? u.driver : "") : (e.type === "driver" ? e.driver : "")});
   }
   const list = order.map(id => units[id]);
@@ -2171,6 +2173,29 @@ const normHM = v => { const d = String(v || "").replace(/\D/g, ""); if (d.length
 const hmInput = (id, val, extra="") => `<input id="${id}" class="hm mono" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" value="${esc(val)}" ${extra}>`;
 const timeField = (id, ms, label="Time (24h)") => `<label class="fld"><span>${label}</span>${hmInput(id, fmtT(ms ?? Date.now()), `data-init="${fmtT(ms ?? Date.now())}"`)}</label>`;
 document.addEventListener("focusout", e => { if (e.target.classList && e.target.classList.contains("hm")){ const n = normHM(e.target.value); if (n) e.target.value = n; } });
+/* closed days: Admin edits always; Deck only while Admin has opened a window for that day (deckEditUntil) */
+const deckEditOpen = d => !!(d && d.deckEditUntil && d.deckEditUntil > Date.now());
+const canEditClosed = d => !!d && d.status === "closed" && (S.role === "admin" || !!CONFIG.standalone || (S.role === "deck" && deckEditOpen(d)));
+function closedChanged(d, fn){
+  const ev = fn(repEvents() || []);
+  if (!(S.data.currentDay && S.data.currentDay.id === d.id)) S.rep.ev = ev;
+  try { S.store.saveDay({id: d.id, summary: summaryOf(compute(d, ev))}); } catch(x){}
+  setTimeout(render, 0);
+}
+function deckEditModal(d){
+  const opts = [[30, "30 min"], [60, "1 hour"], [120, "2 hours"], [240, "4 hours"], [480, "8 hours"], [1440, "24 hours"]];
+  modal({title:`Allow Deck edits · ${d.port}`, submit:"Allow",
+    body:`<p style="margin:0 0 8px">Deck can correct the log and add missing entries of this closed day, from now for:</p>
+      <div class="choice" id="deK" role="group" aria-label="How long">${opts.map(([m, l]) => `<button type="button" data-m="${m}" aria-pressed="${m === 60}">${l}</button>`).join("")}</div>
+      <label class="fld" style="margin-top:8px"><span>Or minutes</span><input id="deM" type="number" inputmode="numeric" min="5" max="10080" placeholder="e.g. 90"></label>`,
+    onOpen: f => f.querySelectorAll("#deK button").forEach(b => b.addEventListener("click", () => { f.querySelectorAll("#deK button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); f.querySelector("#deM").value = ""; })),
+    onSubmit: f => {
+      const own = parseInt(f.querySelector("#deM").value, 10), sel = f.querySelector('#deK [aria-pressed="true"]');
+      const min = own > 0 ? Math.min(10080, own) : sel ? +sel.dataset.m : 60;
+      const until = Date.now() + min * 60000; S.store.saveDay({id: d.id, deckEditUntil: until}); d.deckEditUntil = until;
+      toast(`Deck can edit until ${fmtT(until)}`); setTimeout(render, 0);
+    }});
+}
 /* closed day: Deck/Admin add a key moment nobody logged (All tours back, Open Tender). Marked "added later"; no acknowledge asked */
 function addMissingModal(d){
   const evs = repEvents() || [], st = compute(d, evs);
@@ -2879,21 +2904,23 @@ function simpleModal(title, label, type, value, apply, drivers){
     body: `<label class="fld"><span>${esc(label)}</span><input id="mV" type="${type}" ${type === "number" ? 'inputmode="numeric" min="1"' : ""} ${drivers ? 'list="drvList"' : ""} value="${esc(value)}" autocomplete="off"></label>${drivers ? driverList() : ""}`,
     onSubmit: f => { const v = f.querySelector("#mV").value.trim(); if (!v) return false; apply(v); toast("Saved"); }});
 }
-function editEvModal(id){
-  const l = ST.log.find(x => x.e.id === id); if (!l) return;
+/* ctx (closed day in the report): {d, st, closed:true}; without it, today's day */
+function editEvModal(id, ctx){
+  const dId = ctx ? ctx.d.id : day().id, st0 = ctx ? ctx.st : ST, closed = !!(ctx && ctx.closed);
+  const l = st0.log.find(x => x.e.id === id); if (!l) return;
   const e = l.e;
   const hasPax = e.type === "depart", hasDrv = e.type === "depart" || e.type === "activate" || e.type === "driver";
   const hasCap = e.type === "cap" || e.type === "activate" || e.type === "shore_add", hasVal = e.type === "sync";
   modal({title:`Edit · ${fullName(l.unitName)}`, submit:"Save",
-    extra:`<button type="button" class="btn danger" id="mDel" style="margin-right:auto">Delete</button>`,
+    extra: closed && S.role !== "admin" && !CONFIG.standalone ? "" : `<button type="button" class="btn danger" id="mDel" style="margin-right:auto">Delete</button>`,
     body: `<p style="margin:0;color:var(--muted)">${esc(l.text)}</p>${timeField("mT", e.t)}
       ${hasPax ? `<label class="fld"><span>Pax</span><input id="mPax" type="number" inputmode="numeric" min="0" value="${e.pax ?? 0}"></label>` : ""}
       ${hasVal ? `<label class="fld"><span>Ashore value</span><input id="mVal" type="number" inputmode="numeric" min="0" value="${e.value ?? 0}"></label>` : ""}
       ${hasCap ? `<label class="fld"><span>Max load</span><input id="mCap" type="number" inputmode="numeric" min="1" value="${e.cap ?? ""}"></label>` : ""}
       ${hasDrv ? `<label class="fld"><span>Driver</span><input id="mDrv" list="drvList" value="${esc(e.driver || "")}"></label>${driverList()}` : ""}
       <span class="hint">Counts are recalculated from the corrected log.</span>`,
-    onOpen: f => { f.dataset.nofocus = 1; const b = f.querySelector("#mDel"); b.addEventListener("click", () => {
-      if (b.dataset.armed){ S.store.deleteEvent(day().id, e.id); closeModal(); toast("Entry deleted"); }
+    onOpen: f => { f.dataset.nofocus = 1; const b = (f.closest(".modal") || f).querySelector("#mDel"); if (b) b.addEventListener("click", () => {
+      if (b.dataset.armed){ S.store.deleteEvent(dId, e.id); if (closed) closedChanged(ctx.d, ev => ev.filter(x => x.id !== e.id)); closeModal(); toast("Entry deleted"); }
       else { b.dataset.armed = "1"; b.textContent = "Tap again to delete"; b.classList.add("arm"); } }); },
     onSubmit: f => {
       const p = {t: readTime(f, "mT", ymd(e.t), e.t)};
@@ -2901,7 +2928,9 @@ function editEvModal(id){
       if (hasVal) p.value = Math.max(0, parseInt(f.querySelector("#mVal").value, 10) || 0);
       if (hasCap){ const c = parseInt(f.querySelector("#mCap").value, 10); if (c) p.cap = c; }
       if (hasDrv) p.driver = f.querySelector("#mDrv").value.trim();
-      S.store.updateEvent(day().id, e.id, p); toast("Entry corrected");
+      if (closed && !canEditClosed(ctx.d)){ toast("The edit time for Deck has ended"); return; }
+      if (closed) p.edBy = DEPT[S.role];
+      S.store.updateEvent(dId, e.id, p); if (closed) closedChanged(ctx.d, ev => ev.map(x => x.id === e.id ? Object.assign({}, x, p) : x)); toast("Entry corrected");
     }});
 }
 function issueModal(existing, unitName){
@@ -3018,7 +3047,8 @@ function repLogRows(R){
 }
 function repLogBody(R){
   const {all} = repLogRows(R), list = repLogRows(R).list.slice(); if (S.rep.newest) list.reverse();
-  return {count: `${list.length} of ${all.length} entries`, rows: list.length ? list.map(l => `<tr class="k-${l.kind}"><td class="t">${fmtT(l.e.t)}</td><td class="u">${esc(fullName(l.unitName))}</td><td>${esc(l.text)}</td><td class="num">${l.pax != null ? l.pax : ""}</td><td>${esc(l.driver || "")}</td></tr>`).join("")
+  const ed = canEditClosed(R.d);
+  return {count: `${list.length} of ${all.length} entries`, rows: list.length ? list.map(l => `<tr class="k-${l.kind}"><td class="t">${fmtT(l.e.t)}</td><td class="u">${esc(fullName(l.unitName))}</td><td>${esc(l.text)}</td><td class="num">${l.pax != null ? l.pax : ""}</td><td>${esc(l.driver || "")}${ed ? ` <button class="btn small" data-act="rep-edit-ev" data-id="${l.e.id}">Edit</button>` : ""}</td></tr>`).join("")
     : `<tr><td colspan="5" style="color:var(--muted)">No entries match these filters.</td></tr>`};
 }
 function timesCells(R){
@@ -3046,7 +3076,7 @@ function reportsHTML(){
   const d = repDay(), evs = repEvents();
   if (evs == null){ if (!S.rep.loading){ S.rep.loading = true; repLoad(d.id).finally(() => S.rep.loading = false); } }
   const head = `<div class="rp-head"><button class="btn" data-act="rep-back">← History</button><h2>Day report</h2>${repModeSeg()}<select class="f" data-act="rep-day" aria-label="Tender day">${days.map(x => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.port)} · ${fmtDate(x.date)}${x.status === "open" ? " · today" : ""}</option>`).join("")}</select><span class="sp"></span>
-    ${isAdmin() && d.status === "closed" && evs ? `<button class="btn" data-act="rep-add">Add missing entry</button>` : ""}${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></div>`;
+    ${canEditClosed(d) && evs ? `<button class="btn" data-act="rep-add">Add missing entry</button>` : ""}${d.status === "closed" && S.role === "admin" && !CONFIG.standalone ? (deckEditOpen(d) ? `<span class="chip deckedit">Deck can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b><button class="otx" data-act="deck-edit-off" aria-label="Stop Deck edits" title="Stop Deck edits">✕</button></span>` : `<button class="btn" data-act="deck-edit">Allow Deck edits…</button>`) : ""}${d.status === "closed" && S.role === "deck" && deckEditOpen(d) ? `<span class="chip deckedit">You can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b></span>` : ""}${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></div>`;
   if (!evs) return `<section class="panel">${head}<p>Loading…</p></section>`;
   const R = reportOf(d, evs), st = R.st;
   const tenderRow = r => `<tr class="${r.u.kind === "shore" ? "shore" : ""}${notUsed(r) ? " unused" : ""}"><td><b>${esc(r.u.full)}</b>${notUsed(r) ? ` <span class="nu">not used</span>` : ""}</td><td class="mono">${fmtT(r.first)}</td><td class="mono">${r.last ? fmtT(r.last) : (r.segs.length ? (r.u.kind === "shore" ? "on service" : "in water") : "—")}</td><td class="mono num">${hhmm(r.water)}${r.relowered ? ` <span class="pill">×${r.segs.length}</span>` : ""}${r.u.kind === "shore" ? `<small class="onsvc">on service</small>` : ""}</td>
@@ -3917,7 +3947,10 @@ document.addEventListener("click", e => {
         onConfirm: () => { try { S.store.importAll(txt); S.hist = null; S.histEvents = null; toast("Backup restored"); } catch(e){ toast(e.message); } }}); }).catch(() => toast("Not a valid backup file")); }; inp.click(); break; }
     case "log-sort": lsSet("tom.logOld", logOldFirst() ? "0" : "1"); render(); break;
     case "rep-sort": S.rep.newest = !S.rep.newest; render(); break;
-    case "rep-add": { const d = repDay(); if (d && isAdmin()) addMissingModal(d); break; }
+    case "rep-add": { const d = repDay(); if (canEditClosed(d)) addMissingModal(d); break; }
+    case "deck-edit": { const d = repDay(); if (d && S.role === "admin") deckEditModal(d); break; }
+    case "deck-edit-off": { const d = repDay(); if (d && S.role === "admin"){ S.store.saveDay({id: d.id, deckEditUntil: 0}); d.deckEditUntil = 0; toast("Deck edits stopped"); render(); } break; }
+    case "rep-edit-ev": { const d = repDay(), ev = repEvents(); if (canEditClosed(d) && ev) editEvModal(el.dataset.id, {d, st: compute(d, ev), closed: true}); break; }
     case "hist-back": S.hist = null; S.histEvents = null; render(); break;
     case "csv-hist": { const d = S.data.days.find(x => x.id === S.hist); if (d && S.histEvents) csvFor(d, compute(d, S.histEvents)); break; }
   }
