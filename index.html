@@ -1749,7 +1749,7 @@ function setData(d){
   if (d.currentDay && !dayTZ() && isAdmin() && DEV_TZ != null && S.tzSavedFor !== d.currentDay.id){ S.tzSavedFor = d.currentDay.id; S.store.saveDay({id: d.currentDay.id, tz: DEV_TZ}); }
   ST = d.currentDay ? compute(d.currentDay, d.events) : null; render(); refreshSheet();
   if (isAdmin() && !S.portsFilled && (d.days || []).length) setTimeout(portsBackfill, 1500);
-  setTimeout(hotelAlerts, 0); setTimeout(syncReminder, 600); setTimeout(chatPopup, 900); }
+  setTimeout(() => { hotelAlerts(); nextPopup(); }, 0); }
 
 /* ---------------- rendering ---------------- */
 function render(){
@@ -1877,9 +1877,8 @@ function heartbeat(){ if (!S.role || S.role === "admin" || !S.store || !S.store.
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") heartbeat(); });
 setInterval(heartbeat, 60000);
 /* phones: the department badge opens this small window with Sign out, so the header stays on one row */
-const ACCT_UI = "menu"; /* "menu": small menu under the badge · "center": pop-up in the middle of the screen */
 function acctModal(btn){
-  if (ACCT_UI === "menu" && btn) return acctMenu(btn);
+  if (btn) return acctMenu(btn);
   modal({title:`Signed in · ${DEPT[S.role]}`, submit:"Sign out", danger:true,
     body:`<p class="hint" style="margin:0">This device is signed in to the <b>${DEPT[S.role]}</b> account.</p>`,
     onOpen: f => { f.dataset.nofocus = 1; const o = f.closest(".overlay"); if (o) o.classList.add("center"); f.classList.add("acctbox"); },
@@ -2194,7 +2193,7 @@ document.addEventListener("visibilitychange", keepAwake);
 /* ---------------- modal ---------------- */
 let sheetUnit = null;
 function modal({title, body, submit="Save", danger=false, onSubmit, extra="", onOpen}){
-  const root = $("#modal-root");
+  const root = $("#modal-root"); const am = document.getElementById("acctMenu"); if (am) am.remove();
   root.innerHTML = `<div class="overlay" data-close="1"><form class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate>
     <header><h3>${esc(title)}</h3><button type="button" class="icon-btn" data-close="1" aria-label="Close">✕</button></header>
     <div class="mb">${body}</div>
@@ -2209,7 +2208,14 @@ function modal({title, body, submit="Save", danger=false, onSubmit, extra="", on
   /* on touch screens only the number pad field takes focus, so the system keyboard does not pop up */
   if (first && !form.dataset.nofocus && (first.classList.contains("kpin") || matchMedia("(hover: hover) and (pointer: fine)").matches)) setTimeout(() => first.focus(), 30);
 }
-function closeModal(){ $("#modal-root").innerHTML = ""; sheetUnit = null; if (S.chatNew) setTimeout(chatPopup, 400); }
+function closeModal(){ const wasHotel = !!document.querySelector("#modal-root .al-ot, #modal-root .al-tb"); $("#modal-root").innerHTML = ""; sheetUnit = null; clearTimeout(S.nextPopT); S.nextPopT = setTimeout(() => nextPopup(wasHotel), 400); }
+/* pop-ups never stack: one at a time, the next waiting one shows when the window is closed, in this order: Hotel (Open Tender / All tours back), sync reminder, chat */
+function nextPopup(skipHotel){
+  if (!S.role || $("#modal-root").children.length) return;
+  if (!skipHotel) hotelAlerts();
+  if (!$("#modal-root").children.length) syncReminder();
+  if (!$("#modal-root").children.length) chatPopup();
+}
 document.addEventListener("keydown", e => { if (e.key === "Escape"){ closeModal(); const am = document.getElementById("acctMenu"); if (am) am.remove(); } });
 
 const normHM = v => { const d = String(v || "").replace(/\D/g, ""); if (d.length < 3 || d.length > 4) return null; const h = +d.slice(0, d.length - 2), m = +d.slice(-2); return h < 24 && m < 60 ? pad(h) + ":" + pad(m) : null; };
@@ -4021,7 +4027,7 @@ function route(){
   render(); window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
-setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "board") render(); syncReminder(); chatPopup(); }, 30000);
+setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "board") render(); nextPopup(); }, 30000);
 
 /* ---------------- boot ---------------- */
 (async function boot(){
