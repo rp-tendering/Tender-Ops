@@ -190,7 +190,7 @@ css = r'''
   .tok .ring{display:none}
   .tok .boat{width:84px}
   .paxt{display:block;font-size:12px;color:var(--muted);text-align:center;margin-top:-2px}
-  .tok .tag{font-size:11px}
+  .tok .tag{font-size:10.5px;padding:2px 5px;max-width:100%;white-space:normal;text-align:center}
   .cb{padding:8px 4px}
   .bn{font-size:24px}
   /* the next move as one big button on each card (Deck / Admin) */
@@ -200,7 +200,9 @@ css = r'''
   .ca .btn.small.ghost{flex:0 0 auto;min-height:50px;font-size:14px}
   .ca .wait{flex:1;text-align:center;color:var(--muted);font-size:14px;padding:12px 0}
   .board .sep{border:0;background:transparent;padding:10px 2px 0}
-  .grow.off .offc{padding:8px 10px}
+  .board.ro .grow.off{grid-template-columns:74px minmax(0,1fr);grid-template-areas:"b o" "a a"}
+  .board.ro .grow.off .offc{grid-area:o;grid-column:auto;padding:8px 10px;justify-content:flex-start}
+  .board.ro .grow.off .offc b{white-space:nowrap}
 
   /* departure / arrival sheets: bigger keypad */
   .kp{gap:8px}
