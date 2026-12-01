@@ -83,7 +83,7 @@ THEME = r'''
 .top{background:var(--pr-navy);border-bottom:3px solid var(--pr-sky)}
 body::before{background:var(--pr-navy)}
 .top .brand b{color:#fff}
-.brand b span{font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+.top .brand b span{font:inherit;letter-spacing:inherit;text-transform:inherit;color:#fff}
 .brand b .ln{display:inline} .brand b .sn{display:none}
 @media (max-width:760px){ .brand b .ln{display:none} .brand b .sn{display:inline} }
 .top .brand span{color:#a9c7e3}
