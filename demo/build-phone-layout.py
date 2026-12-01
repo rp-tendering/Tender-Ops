@@ -65,6 +65,7 @@ THEME = r'''
   --bg:#e8f2fa; --surface:#ffffff; --surface-2:#f1f7fc; --ink:#0b2545; --muted:#4f6680; --line:#cddcea;
   --accent:#0a74c4; --accent-ink:#ffffff; --accent-soft:#dbeefb;
   --sea:#2f97d8; --sea-tint:#e0f0fb; --pr-navy:#0b2545; --pr-sky:#7fc8f2;
+  --f-display:"Inter Tight","Inter",system-ui,sans-serif; --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -110,7 +111,7 @@ css = r'''
   body{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   /* compact header: name, clock, role. The rest moves to More */
   .top .wrap{flex-wrap:nowrap;padding-block:6px;gap:8px}
-  .brand svg,.brand span{display:none}
+  .brand svg,.brand > div > span{display:none}
   .brand b{font-size:17px}
   .top .tabs{display:none}
   .who{flex-wrap:nowrap;width:auto;gap:6px}
@@ -203,4 +204,6 @@ css = r'''
 '''
 rep('<div id="app"></div>', css + THEME + '<div id="app"></div>')
 s=s.replace('<title>','<title>DEMO phone · ',1)
+rep('family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&', 'family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&')
+rep('<b>Tendering Operations</b>', '<b><span class="ln">Tendering Operations</span><span class="sn">Tender Ops</span></b>')
 open(p,'w').write(s)

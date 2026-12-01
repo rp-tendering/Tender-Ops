@@ -19,7 +19,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <style>
 /* Layout: compact status strip + pontoon line, then the board as a grid like the bridge whiteboard:
    one row per boat (numeric), columns SHIP | IN TRANSIT | SHORE, the boat token sits in its column. */
@@ -952,7 +952,7 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
   body{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   /* compact header: name, clock, role. The rest moves to More */
   .top .wrap{flex-wrap:nowrap;padding-block:6px;gap:8px}
-  .brand svg,.brand span{display:none}
+  .brand svg,.brand > div > span{display:none}
   .brand b{font-size:17px}
   .top .tabs{display:none}
   .who{flex-wrap:nowrap;width:auto;gap:6px}
@@ -1049,6 +1049,7 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
   --bg:#e8f2fa; --surface:#ffffff; --surface-2:#f1f7fc; --ink:#0b2545; --muted:#4f6680; --line:#cddcea;
   --accent:#0a74c4; --accent-ink:#ffffff; --accent-soft:#dbeefb;
   --sea:#2f97d8; --sea-tint:#e0f0fb; --pr-navy:#0b2545; --pr-sky:#7fc8f2;
+  --f-display:"Inter Tight","Inter",system-ui,sans-serif; --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -1911,7 +1912,7 @@ function headerHTML(){
     <span class="seg" role="group" aria-label="View as">${["deck","hotel","tech","shore","admin"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
     <button class="linkish" data-act="demo-reset">Reset sample</button></div></div>` : "";
   return `<header class="top"><div class="wrap">
-    <div class="brand">${boatSVG(false)}<div><b>Tendering Operations</b><span>${esc(CONFIG.shipName)} · <i class="credit">made by Erio</i>${S.role === "admin" ? ` · <b class="ver mono">v${APP_VERSION}</b>` : ""}</span></div></div>
+    <div class="brand">${boatSVG(false)}<div><b><span class="ln">Tendering Operations</span><span class="sn">Tender Ops</span></b><span>${esc(CONFIG.shipName)} · <i class="credit">made by Erio</i>${S.role === "admin" ? ` · <b class="ver mono">v${APP_VERSION}</b>` : ""}</span></div></div>
     <nav class="tabs">${tab("board", d.currentDay ? "Board" : "Home")}${d.currentDay ? tab("log","Log") : ""}${tab("issues","Tenders" + (openIssues ? ` <i class="badge warnb">${openIssues}</i>` : ""))}${CONFIG.standalone ? "" : (d.currentDay ? tab("chat","Chat" + (unreadCount() ? ` <i class="badge">${unreadCount()}</i>` : "")) : "") + tab("feedback","Feedback")}${tab("history","History")}${tab("ports","Ports")}</nav>
     <div class="who">${conn}${CONFIG.standalone ? "" : `<button class="chip onlbtn" data-act="online" title="Who is online"><span class="dot"></span>${Math.max(1, onlineList().length)} online</button>`}${S.data.currentDay && ST && ST.openTender.on && S.view !== "board" ? `<span class="chip ot">Open Tender</span>` : ""}${S.data.currentDay && ST && ST.toursBack.on && S.view !== "board" ? `<span class="chip ot">Tours back</span>` : ""}
       <button class="chip tzbtn" data-act="tz" title="${dayTZ() ? "Ship's time for this tender day" : "Time shown in the app"} · tap for details"><b class="mono">${fmtT(Date.now())}</b> ${tzLabel(TZ ?? devOff())}${dayTZ() ? " · ship" : ""}</button>
