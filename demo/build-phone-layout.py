@@ -58,6 +58,44 @@ function glanceHTML(st, now){
 }
 function rowHTML(u){''')
 
+THEME = r'''
+<style id="princess-colours">
+/* =========== PRINCESS COLOURS (demo) — navy + light blue; boats stay orange =========== */
+:root{
+  --bg:#e8f2fa; --surface:#ffffff; --surface-2:#f1f7fc; --ink:#0b2545; --muted:#4f6680; --line:#cddcea;
+  --accent:#0a74c4; --accent-ink:#ffffff; --accent-soft:#dbeefb;
+  --sea:#2f97d8; --sea-tint:#e0f0fb; --pr-navy:#0b2545; --pr-sky:#7fc8f2;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#051426; --surface:#0b2140; --surface-2:#081a33; --ink:#e3eefa; --muted:#8fa9c4; --line:#1c3a5e;
+    --accent:#5cb6ee; --accent-ink:#03162b; --accent-soft:#0f3358;
+    --sea:#7cc6f2; --sea-tint:#0c2a4a; --pr-navy:#03101f; --pr-sky:#7fc8f2;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#051426; --surface:#0b2140; --surface-2:#081a33; --ink:#e3eefa; --muted:#8fa9c4; --line:#1c3a5e;
+  --accent:#5cb6ee; --accent-ink:#03162b; --accent-soft:#0f3358;
+  --sea:#7cc6f2; --sea-tint:#0c2a4a; --pr-navy:#03101f; --pr-sky:#7fc8f2;
+}
+/* navy top bar */
+.top{background:var(--pr-navy);border-bottom:3px solid var(--pr-sky)}
+body::before{background:var(--pr-navy)}
+.top .brand b{color:#fff}
+.top .brand span{color:#a9c7e3}
+.top .chip{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
+.top .chip.role{background:var(--pr-sky);color:#062040;border-color:var(--pr-sky)}
+.top .icon-btn{color:#fff;border-color:rgba(255,255,255,.35);background:transparent}
+.top .tabs{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}
+.top .tabs a{color:#bcd4ea}
+.top .tabs a[aria-current="page"]{background:var(--pr-sky);color:#062040}
+/* off ship tile: navy with light blue number */
+.m.ashore{background:var(--pr-navy)}
+.m.ashore .v{color:var(--pr-sky)}
+.m.ashore .sync{border-color:rgba(255,255,255,.4)}
+.demo{background:var(--accent-soft)}
+</style>
+'''
 css = r'''
 <style id="phone-layout">
 /* =========== PHONE LAYOUT (demo) — only below 761px, desktop/tablet unchanged =========== */
@@ -157,6 +195,6 @@ css = r'''
 }
 </style>
 '''
-rep('<div id="app"></div>', css + '<div id="app"></div>')
+rep('<div id="app"></div>', css + THEME + '<div id="app"></div>')
 s=s.replace('<title>','<title>DEMO phone · ',1)
 open(p,'w').write(s)
