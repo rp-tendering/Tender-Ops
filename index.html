@@ -194,6 +194,7 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .brand span .ver{display:inline;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:none;color:var(--muted)}
 .lgfoot{font-size:12.5px;color:var(--muted);text-align:center;line-height:1.5}
 .acct{display:inline-flex;align-items:center;gap:6px}
+.acctbtn{cursor:pointer;font-family:inherit}
 .themebtn{display:inline-flex;align-items:center;justify-content:center;width:34px;padding:0}
 .grow.head .cb{flex-direction:row;align-items:center;gap:8px}
 .grow.head .hbtn{width:26px;height:26px;min-width:26px;border-radius:50%;font-size:13px;padding:0}
@@ -494,6 +495,15 @@ tr.k-lower td,tr.k-hoist td{background:color-mix(in srgb,var(--accent) 8%,transp
   .deck.nrec{grid-template-columns:minmax(0,1fr)}
   .onlbtn{font-size:11px}
   .who{flex-wrap:wrap;gap:6px;width:100%}
+  /* phone header on one row: the green dot of "online" already says Live (Offline still shows), Sign out sits behind the department badge */
+  .who .livechip{display:none}
+  .who .sobtn{display:none}
+  .who .acct{margin-left:auto}
+  .acctbtn::after{content:"▾";margin-left:4px;font-size:.85em}
+  .who{gap:5px}
+  .who .chip{letter-spacing:.03em}
+  .who .tzbtn{gap:3px}
+  .who .fsbtn,.who .themebtn{width:32px;padding:0}
   .who .chip{padding:3px 7px;font-size:11px}
   .m:nth-child(2){border-left:0}
   .people .m:not(.ashore){border-top:1px solid var(--line)}
@@ -1077,7 +1087,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 42;
+const APP_VERSION = 43;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1762,7 +1772,7 @@ function headerHTML(){
   const d = S.data;
   const conn = CONFIG.standalone ? `<span class="chip" title="Works without internet · data is stored on this device"><span class="dot"></span>Offline · this device</span>` : S.store.mode === "demo" ? `<span class="chip"><span class="dot"></span>This device</span>`
     : d.offline ? `<span class="chip off" title="Changes are saved on this device and sync when back online"><span class="dot"></span>Offline${d.pending ? " · pending" : ""}</span>`
-    : `<span class="chip"><span class="dot"></span>Live</span>`;
+    : `<span class="chip livechip"><span class="dot"></span>Live</span>`;
   const tab = (id, label) => `<a href="#${id}" ${S.view === id || (id === "history" && S.view === "reports") ? 'aria-current="page"' : ""}>${label}</a>`;
   const openIssues = d.issues.filter(i => i.status === "open").length;
   const demo = S.store.mode === "demo" && !CONFIG.standalone ? `<div class="demo"><div class="wrap"><span><b>Demo mode</b> · sample data on this device only.</span>
@@ -1775,7 +1785,7 @@ function headerHTML(){
       <button class="chip tzbtn" data-act="tz" title="${dayTZ() ? "Ship's time for this tender day" : "Time shown in the app"} · tap for details"><b class="mono">${fmtT(Date.now())}</b> ${tzLabel(TZ ?? devOff())}${dayTZ() ? " · ship" : ""}</button>
       ${fsOK() ? `<button class="icon-btn fsbtn" data-act="fs" title="${fsOn() ? "Exit full screen" : "Full screen"}" aria-label="${fsOn() ? "Exit full screen" : "Full screen"}">${fsOn() ? FS_OFF : FS_ON}</button>` : ""}
       <button class="icon-btn themebtn" data-act="theme" title="${isDark() ? "Switch to light" : "Switch to dark"}" aria-label="${isDark() ? "Switch to light" : "Switch to dark"}">${isDark() ? SUN : MOON}</button>
-      <span class="acct"><span class="chip role d-${S.role}">${DEPT[S.role]}</span>${S.store.mode === "live" ? `<button class="icon-btn" data-act="signout">Sign out</button>` : ""}</span></div>
+      <span class="acct">${S.store.mode === "live" ? `<button class="chip role d-${S.role} acctbtn" data-act="acct" title="Account · sign out">${DEPT[S.role]}</button><button class="icon-btn sobtn" data-act="signout">Sign out</button>` : `<span class="chip role d-${S.role}">${DEPT[S.role]}</span>`}</span></div>
   </div></header>${demo}${S.store.mode === "live" && d.offline ? `<div class="offbar"><div class="wrap">Offline since ${fmtT(S.offlineSince || Date.now())} · showing the data as of then. ${isAdmin() ? "Entries are saved on this device and sync when the connection is back." : "Numbers may be out of date."}</div></div>` : ""}`;
 }
 
@@ -1861,6 +1871,12 @@ function onlineList(){ const cut = Date.now() - 2.5 * 60000; return (S.data.pres
 function heartbeat(){ if (!S.role || S.role === "admin" || !S.store || !S.store.savePresence) return; S.store.savePresence({id: deviceId(), dept: DEPT[S.role], t: Date.now()}); }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") heartbeat(); });
 setInterval(heartbeat, 60000);
+/* phones: the department badge opens this small window with Sign out, so the header stays on one row */
+function acctModal(){
+  modal({title:`Signed in · ${DEPT[S.role]}`, submit:"Sign out", danger:true,
+    body:`<p class="hint" style="margin:0">This device is signed in to the <b>${DEPT[S.role]}</b> account.</p>`,
+    onSubmit: () => { S.store.signOut(); }});
+}
 function onlineModal(){
   const L = onlineList(), n = d => L.filter(x => (x.dept || "").toUpperCase() === d.toUpperCase()).length;
   modal({title:`Online now · ${L.length}`, submit:null,
@@ -3855,6 +3871,7 @@ document.addEventListener("click", e => {
       break; }
     case "theme": { lsSet("tb.theme", isDark() ? "light" : "dark"); applyTheme(); render(); break; }
     case "signout": S.store.signOut(); break;
+    case "acct": acctModal(); break;
     case "demo-role": S.role = el.dataset.r; render(); break;
     case "demo-reset": S.store.reset(); toast("Sample data reloaded"); break;
     case "open-day": dayModal(null); break;
