@@ -279,3 +279,10 @@ test("a second Open Tender while it is already on is not counted, and its acknow
   const off = ev("opentender", null, "13:00", {on: false, by: "HOTEL"}), ot3 = ev("opentender", null, "13:10", {on: true, by: "HOTEL"});
   assert.equal(A.compute(day(), [ot1, off, ot3]).openTender.since, ot3.t, "after a cancel a new declaration counts again");
 });
+
+test("an All tours back added later on a closed day counts and says so in the log", () => {
+  const tb = ev("toursback", null, "18:28", {on: true, by: "DECK", late: true});
+  const st = A.compute(day(), [ev("activate", "T11", "09:00", {cap: 150, berth: "FWD"}), tb]);
+  assert.equal(st.toursBack.since, tb.t);
+  assert.match(st.log.find(l => l.e.id === tb.id).text, /added later/);
+});
