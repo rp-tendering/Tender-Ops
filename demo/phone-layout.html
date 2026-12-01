@@ -1074,10 +1074,10 @@ body::before{background:var(--pr-navy)}
 .top .tabs a{color:#bcd4ea}
 .top .tabs a[aria-current="page"]{background:#fff;color:#0b2545}
 /* off ship tile: navy with light blue number */
-.m.ashore{background:var(--pr-navy)}
-.m.ashore .v{color:#fff}
-.m.ashore .s.synclate{color:#ffb35c}
-.m.ashore .sync{border-color:rgba(255,255,255,.4)}
+/* Off ship tile keeps the original colours (dark ink, orange number) */
+.m.ashore{--ink:#13212f;--accent:#e4570f;--surface:#ffffff}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .m.ashore{--ink:#e4ecf3;--accent:#ff7a33;--surface:#112131} }
+:root[data-theme="dark"] .m.ashore{--ink:#e4ecf3;--accent:#ff7a33;--surface:#112131}
 .demo{background:var(--accent-soft)}
 /* the tenders keep their own colours (orange canopy, dark outline, blue sea line) */
 .boat{--accent:#e4570f;--ink:#13212f;--sea:#1f6391}
