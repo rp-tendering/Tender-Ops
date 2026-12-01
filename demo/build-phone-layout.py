@@ -99,6 +99,10 @@ body::before{background:var(--pr-navy)}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .m.ashore{--ink:#e4ecf3;--accent:#ff7a33;--surface:#112131} }
 :root[data-theme="dark"] .m.ashore{--ink:#e4ecf3;--accent:#ff7a33;--surface:#112131}
 .demo{background:var(--accent-soft)}
+/* statistics charts: "back" bars stay orange so the two series differ */
+.fg-back{fill:#e4570f} .fg-lg em.b{background:#e4570f}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .fg-back{fill:#ff7a33} :root:not([data-theme="light"]) .fg-lg em.b{background:#ff7a33} }
+:root[data-theme="dark"] .fg-back{fill:#ff7a33} :root[data-theme="dark"] .fg-lg em.b{background:#ff7a33}
 /* the tenders keep their own colours (orange canopy, dark outline, blue sea line) */
 .boat{--accent:#e4570f;--ink:#13212f;--sea:#1f6391}
 .boat.shore{--sea:#1f6391}
