@@ -1078,6 +1078,11 @@ body::before{background:var(--pr-navy)}
 .m.ashore .v{color:var(--pr-sky)}
 .m.ashore .sync{border-color:rgba(255,255,255,.4)}
 .demo{background:var(--accent-soft)}
+/* the tenders keep their own colours (orange canopy, dark outline, blue sea line) */
+.boat{--accent:#e4570f;--ink:#13212f;--sea:#1f6391}
+.boat.shore{--sea:#1f6391}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .boat{--accent:#ff7a33;--ink:#e4ecf3;--sea:#5aaee0} }
+:root[data-theme="dark"] .boat{--accent:#ff7a33;--ink:#e4ecf3;--sea:#5aaee0}
 </style>
 <div id="app"></div>
 
