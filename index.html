@@ -472,6 +472,40 @@ tr.k-lower td,tr.k-hoist td{background:color-mix(in srgb,var(--accent) 8%,transp
 .toggles label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--surface-2);font-weight:600;cursor:pointer;flex:1}
 .toggles input{width:20px;height:20px;accent-color:var(--accent)}
 
+/* ---- phones: section bar at the bottom (Admin only for now) ---- */
+.bnav{display:none}
+@media (max-width:760px){
+  body:has(.bnav){padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}
+  .top:has(+ .bnav) .tabs{display:none}
+  .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);
+    padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 16px -10px rgba(6,14,22,.35)}
+  .bnav > a,.bnav summary{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;padding:6px 0 4px;
+    color:var(--muted);text-decoration:none;font-family:var(--f-display);font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;position:relative;cursor:pointer;list-style:none;border-radius:10px}
+  .bnav summary::-webkit-details-marker{display:none}
+  .bnav svg{width:24px;height:24px}
+  .bnav > a[aria-current="page"], .bnav .more[data-on] summary, .bnav .more[open] summary{color:var(--accent)}
+  .bnav .bdg{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--accent);color:#fff;font-style:normal;font-size:11px;font-family:var(--f-body);display:flex;align-items:center;justify-content:center;padding:0 4px;letter-spacing:0}
+  .bnav .bdg.warnb{background:var(--crit)}
+  .bnav .more{flex:1;display:flex}
+  .bnav .more summary{width:100%}
+  .bnav .more[open]::before{content:"";position:fixed;inset:0 0 calc(60px + env(safe-area-inset-bottom,0px));background:rgba(6,14,22,.45);z-index:-1}
+  .msheet{position:fixed;left:10px;right:10px;bottom:calc(70px + env(safe-area-inset-bottom,0px));background:var(--surface);border:1px solid var(--line);border-radius:18px;
+    box-shadow:0 16px 44px rgba(6,14,22,.4);padding:6px 6px 8px;display:flex;flex-direction:column;gap:2px}
+  .msheet .mhead{font-family:var(--f-display);font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:8px 12px 4px}
+  .msheet > a{display:flex;align-items:center;gap:12px;padding:10px 10px;border-radius:12px;text-decoration:none;color:var(--ink)}
+  .msheet > a:active{background:var(--surface-2)}
+  .msheet .mic{flex:none;width:42px;height:42px;border-radius:12px;background:var(--sea-tint);color:var(--sea);display:flex;align-items:center;justify-content:center}
+  .msheet .mic svg{width:22px;height:22px}
+  .msheet .mtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .msheet .mtx b{font-family:var(--f-display);font-weight:700;font-size:19px;letter-spacing:.03em;text-transform:uppercase;line-height:1.1}
+  .msheet .mtx small{font-size:13px;color:var(--muted)}
+  .msheet .chev{flex:none;width:18px;height:18px;color:var(--muted)}
+  .msheet > a + a{border-top:1px solid var(--line);border-radius:0}
+  .msheet > a[aria-current="page"]{background:var(--accent-soft);border-radius:12px}
+  .msheet > a[aria-current="page"] .mic{background:var(--accent);color:var(--accent-ink)}
+  body:has(.bnav) .toast{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+}
+
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,calc(env(safe-area-inset-bottom,0px) + 12px));z-index:60;background:var(--ink);color:var(--surface);padding:8px 8px 8px 16px;border-radius:12px;font-weight:600;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:calc(100vw - 32px);display:flex;align-items:center;gap:12px}
 .toast button{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer}
 
@@ -1077,7 +1111,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 39;
+const APP_VERSION = 40;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1758,6 +1792,31 @@ function render(){
   if (S.view === "chat") afterChatRender(keep);
 }
 
+/* phones: Board / Log / Tenders / Chat / More bar at the bottom of the screen */
+const NAV_I = {
+  board:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>',
+  log:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h9"/></svg>',
+  issues:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h18l-2 4H5z"/><path d="M6 15v-4h12v4M9 11V8h5v3M12 8V5"/></svg>',
+  chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+  history:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
+  ports:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  feedback:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h.01M12 11h.01M15 11h.01"/></svg>',
+  more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
+};
+function bottomNavHTML(d, openIssues){
+  if (S.role !== "admin") return "";   /* for now only Admin gets the bottom bar */
+  const cur = id => S.view === id || (id === "history" && S.view === "reports");
+  const it = (id, label, badge="") => `<a href="#${id}" ${cur(id) ? 'aria-current="page"' : ""}>${NAV_I[id]}${badge}<span>${label}</span></a>`;
+  const unread = CONFIG.standalone ? 0 : unreadCount();
+  const moreOn = ["feedback","history","reports","ports"].includes(S.view);
+  const mi = (id, label, sub) => `<a href="#${id}" ${cur(id) ? 'aria-current="page"' : ""}><i class="mic">${NAV_I[id]}</i><span class="mtx"><b>${label}</b><small>${sub}</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a>`;
+  return `<nav class="bnav" aria-label="Sections">${it("board", d.currentDay ? "Board" : "Home")}${d.currentDay ? it("log","Log") : ""}${it("issues","Tenders", openIssues ? `<i class="bdg warnb">${openIssues}</i>` : "")}${!CONFIG.standalone && d.currentDay ? it("chat","Chat", unread ? `<i class="bdg">${unread}</i>` : "") : ""}
+    <details class="more"${moreOn ? ' data-on="1"' : ""}${S.moreOpen ? " open" : ""}><summary>${NAV_I.more}<span>More</span></summary><div class="msheet"><div class="mhead">More</div>${mi("history","History","Past tender days and reports")}${mi("ports","Ports","Port data, notes and statistics")}${CONFIG.standalone ? "" : mi("feedback","Feedback","Ideas and problems with the app")}</div></details></nav>`;
+}
+/* keep More open across live updates; close it after a choice or a tap elsewhere */
+document.addEventListener("toggle", e => { if (e.target.matches && e.target.matches(".bnav details.more")) S.moreOpen = e.target.open; }, true);
+document.addEventListener("click", e => { const m = document.querySelector(".bnav details.more[open]"); if (!m) return;
+  if (!m.contains(e.target) || e.target.closest(".msheet a")){ S.moreOpen = false; if (!e.target.closest(".msheet a")) m.open = false; } }, true);
 function headerHTML(){
   const d = S.data;
   const conn = CONFIG.standalone ? `<span class="chip" title="Works without internet · data is stored on this device"><span class="dot"></span>Offline · this device</span>` : S.store.mode === "demo" ? `<span class="chip"><span class="dot"></span>This device</span>`
@@ -1776,7 +1835,7 @@ function headerHTML(){
       ${fsOK() ? `<button class="icon-btn fsbtn" data-act="fs" title="${fsOn() ? "Exit full screen" : "Full screen"}" aria-label="${fsOn() ? "Exit full screen" : "Full screen"}">${fsOn() ? FS_OFF : FS_ON}</button>` : ""}
       <button class="icon-btn themebtn" data-act="theme" title="${isDark() ? "Switch to light" : "Switch to dark"}" aria-label="${isDark() ? "Switch to light" : "Switch to dark"}">${isDark() ? SUN : MOON}</button>
       <span class="acct"><span class="chip role d-${S.role}">${DEPT[S.role]}</span>${S.store.mode === "live" ? `<button class="icon-btn" data-act="signout">Sign out</button>` : ""}</span></div>
-  </div></header>${demo}${S.store.mode === "live" && d.offline ? `<div class="offbar"><div class="wrap">Offline since ${fmtT(S.offlineSince || Date.now())} · showing the data as of then. ${isAdmin() ? "Entries are saved on this device and sync when the connection is back." : "Numbers may be out of date."}</div></div>` : ""}`;
+  </div></header>${bottomNavHTML(d, openIssues)}${demo}${S.store.mode === "live" && d.offline ? `<div class="offbar"><div class="wrap">Offline since ${fmtT(S.offlineSince || Date.now())} · showing the data as of then. ${isAdmin() ? "Entries are saved on this device and sync when the connection is back." : "Numbers may be out of date."}</div></div>` : ""}`;
 }
 
 /* ---------------- chat ---------------- */
