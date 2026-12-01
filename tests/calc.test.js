@@ -265,3 +265,17 @@ test("day report: gaps with no boat at either pontoon, up to the last departure 
   assert.equal(O.noBoat.n, 2); assert.equal(O.noBoat.total, 40);
   assert.equal(O.noBoat.top[0].min, 20);
 });
+
+test("a second Open Tender while it is already on is not counted, and its acknowledge goes to the first", () => {
+  const ot1 = ev("opentender", null, "12:47", {on: true, by: "HOTEL"});
+  const ot2 = ev("opentender", null, "12:48", {on: true, by: "DECK"});
+  const ack = ev("ack", null, "12:49", {ref: ot2.id, what: "opentender", by: "DECK"});
+  const st = A.compute(day(), [ot1, ot2, ack]);
+  assert.equal(st.openTender.since, ot1.t, "Open Tender keeps the first time");
+  assert.equal(st.openTender.id, ot1.id);
+  assert.ok(st.acks[ot1.id], "the acknowledge of the duplicate counts for the first");
+  assert.equal(st.log.filter(l => l.e.type === "opentender" && l.kind !== "dup").length, 1);
+  assert.match(st.log.find(l => l.e.id === ot2.id).text, /already declared/);
+  const off = ev("opentender", null, "13:00", {on: false, by: "HOTEL"}), ot3 = ev("opentender", null, "13:10", {on: true, by: "HOTEL"});
+  assert.equal(A.compute(day(), [ot1, off, ot3]).openTender.since, ot3.t, "after a cancel a new declaration counts again");
+});

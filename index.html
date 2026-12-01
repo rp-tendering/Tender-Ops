@@ -1074,7 +1074,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 33;
+const APP_VERSION = 34;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1169,7 +1169,7 @@ function compute(day, events){
   let ashore = 0;
   const pont = pontoonsOf(day);
   const cycles = [], log = [], drivers = new Set(), legs = {tOut:[], pier:[], tIn:[], ship:[], round:[]}, trips = [], changes = [];
-  let firstLowered = null, lastHoisted = null, recovery = {on:false, since:null}, lastDep = null, openTender = {on:false, since:null, by:""}, toursBack = {on:false, since:null, by:""}; const acks = {};
+  let firstLowered = null, lastHoisted = null, recovery = {on:false, since:null}, lastDep = null, openTender = {on:false, since:null, by:""}, toursBack = {on:false, since:null, by:""}; const acks = {}, alias = {};
   /* each device stamps its own clock: an acknowledge never shows before the Open Tender / All tours back it answers */
   const refT = {}; (events || []).forEach(e => { if ((e.type === "opentender" || e.type === "toursback") && e.on) refT[e.id] = e.t; });
   const evs = (events || []).map(e => e.type === "ack" && refT[e.ref] != null && e.t <= refT[e.ref] ? Object.assign({}, e, {t: refT[e.ref] + 1}) : e).sort((a,b) => a.t - b.t || a.c - b.c);
@@ -1246,9 +1246,11 @@ function compute(day, events){
         pont.side = e.side || pont.side; pont.FWD = !!e.fwd; pont.MID = !!e.mid; kind = "pont";
         text = `Pontoons: ${pont.side} · FWD ${pont.FWD ? "open" : "closed"} · MIDSHIP ${pont.MID ? "open" : "closed"}`;
         break;
-      case "opentender": openTender = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `OPEN TENDER declared · ${e.by || ""}` : `Open Tender cancelled · ${e.by || ""}`; break;
-      case "toursback": toursBack = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `ALL TOURS BACK · ${e.by || ""}` : `All tours back cancelled · ${e.by || ""}`; break;
-      case "ack": acks[e.ref] = acks[e.ref] || {t: e.t, by: e.by || ""}; kind = "ack"; text = `${e.what === "toursback" ? "All tours back" : "Open Tender"} acknowledged · ${e.by || ""}`; break;
+      case "opentender": if (e.on && openTender.on){ alias[e.id] = openTender.id; kind = "dup"; text = `Open Tender already declared at ${fmtT(openTender.since)} · ${e.by || ""} (not counted)`; break; }
+        openTender = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `OPEN TENDER declared · ${e.by || ""}` : `Open Tender cancelled · ${e.by || ""}`; break;
+      case "toursback": if (e.on && toursBack.on){ alias[e.id] = toursBack.id; kind = "dup"; text = `All tours back already declared at ${fmtT(toursBack.since)} · ${e.by || ""} (not counted)`; break; }
+        toursBack = {on: !!e.on, since: e.on ? e.t : null, by: e.by || "", id: e.on ? e.id : null}; kind = "ot"; text = e.on ? `ALL TOURS BACK · ${e.by || ""}` : `All tours back cancelled · ${e.by || ""}`; break;
+      case "ack": { const ref = alias[e.ref] || e.ref; acks[ref] = acks[ref] || {t: e.t, by: e.by || ""}; kind = "ack"; text = `${e.what === "toursback" ? "All tours back" : "Open Tender"} acknowledged · ${e.by || ""}`; break; }
       case "recovery": recovery = {on: !!e.on, since: e.on ? e.t : null}; kind = "pont"; text = e.on ? "Recovery started" : "Recovery ended"; break;
       case "cap": u.cap = e.cap; text = `Max load set to ${e.cap}`; break;
       case "driver": u.driver = e.driver; text = `Driver changed to ${e.driver}`; break;
@@ -3102,7 +3104,7 @@ function repCountCheck(R){
   return {syncs, corr, diff, end: st.ashore, ok: Math.abs(diff + corr - st.ashore) < 1};
 }
 const KEY_TYPES = ["opentender","toursback","status"];
-function repKeyEvents(R){ return R.st.log.filter(l => KEY_TYPES.includes(l.e.type) || l.kind === "last"); }
+function repKeyEvents(R){ return R.st.log.filter(l => (KEY_TYPES.includes(l.e.type) && l.kind !== "dup") || l.kind === "last"); }
 /* PDF: page 1 is the day at a glance; the log is added only if asked */
 function reportPrintHTML(R, withLog){
   const d = R.d, {all, list} = repLogRows(R), fn = repFilterNote(), C = repCountCheck(R), sgn = n => (n > 0 ? "+" : n < 0 ? "−" : "±") + num(Math.abs(n));
@@ -3437,7 +3439,7 @@ function periodFactsOf(d, ev){
   return {id:d.id, date:d.date, port:d.port, status:d.status, paxOut:st.paxOut, paxBack:st.paxBack, trips:st.tripsOut + st.tripsBack,
     round: st.legs.round.slice(), out: st.legs.tOut.slice(), pier: st.legs.pier.slice(), back: st.legs.tIn.slice(), ship: st.legs.ship.slice(),
     water: R.waterOwn, own, shore: R.shore.map(r => ({name:r.u.name, cap:r.u.cap, trips:r.u.tripsOut + r.u.tripsBack})), issues: R.issues.length, corr: C.corr, syncs: C.syncs.length,
-    incidents: st.log.filter(l => l.e.type === "status" && l.e.status !== "ok").length, ot: st.log.filter(l => l.e.type === "opentender" && l.e.on).length};
+    incidents: st.log.filter(l => l.e.type === "status" && l.e.status !== "ok").length, ot: st.log.filter(l => l.e.type === "opentender" && l.e.on && l.kind !== "dup").length};
 }
 const prLive = d => S.data.currentDay && S.data.currentDay.id === d.id;
 function prFacts(d){ return prLive(d) ? periodFactsOf(d, S.data.events) : S.pFacts[d.id]; }
@@ -3594,7 +3596,7 @@ function dayFlow(R){
     else if (e.type === "sync" && l.meta) ash = l.meta.now; else return;
     line.push({t: e.t, v: ash}); });
   const marks = [];
-  L.forEach(l => { const e = l.e; if (e.type === "opentender" && e.on) marks.push({t:e.t, k:"Open Tender"}); if (e.type === "toursback" && e.on) marks.push({t:e.t, k:"Tours back"}); if (l.kind === "last") marks.push({t:e.t, k:"Last tender"}); });
+  L.forEach(l => { const e = l.e; if (l.kind === "dup") return; if (e.type === "opentender" && e.on) marks.push({t:e.t, k:"Open Tender"}); if (e.type === "toursback" && e.on) marks.push({t:e.t, k:"Tours back"}); if (l.kind === "last") marks.push({t:e.t, k:"Last tender"}); });
   if (R.dt && R.dt.lastTender && !marks.some(m => m.k === "Last tender")) marks.push({t: R.dt.lastTender.ms, k:"Last tender (planned)", planned:true});
   return {bins, t0, t1, peakOut: peak("shore"), peakBack: peak("ship"), t90, line, maxAsh: Math.max(1, ...line.map(x => x.v)), marks};
 }
@@ -3835,13 +3837,13 @@ document.addEventListener("click", e => {
         onConfirm: () => { S.store.deleteMessages(chatMsgs().map(m => m.id)); toast("Chat cleared"); }}); break;
     case "ot-on": modal({title:"Declare Open Tender", submit:"Declare Open Tender",
         body:`<p style="margin:0">Guests no longer need tender tickets and go straight to the pontoon. Open Tender stays on for the rest of the day.</p><p class="hint" style="margin:0">Declared by ${DEPT[S.role]}.</p>`,
-        onSubmit: () => { addEv("opentender", null, {on:true, by: DEPT[S.role]}); toast("Open Tender declared"); }}); break;
+        onSubmit: () => { if (ST && ST.openTender.on){ toast(`Already declared by ${ST.openTender.by} at ${fmtT(ST.openTender.since)}`); return; } addEv("opentender", null, {on:true, by: DEPT[S.role]}); toast("Open Tender declared"); }}); break;
     case "ot-off": modal({title:"Cancel Open Tender?", submit:"Cancel Open Tender", danger:true,
         body:`<div class="warnbox">Open Tender is normally valid for the whole day. Cancel it only if it was declared by mistake or tender tickets are needed again.</div>`,
         onSubmit: () => { addEv("opentender", null, {on:false, by: DEPT[S.role]}); toast("Open Tender cancelled"); }}); break;
     case "tb-on": modal({title:"All tours back", submit:"Confirm all tours back",
         body:`<p style="margin:0">All the tour groups are back. Guests still ashore are on their own.</p><p class="hint" style="margin:0">Declared by ${DEPT[S.role]}${S.role === "hotel" ? ". The Bridge (Deck) gets a pop-up to acknowledge." : "."}</p>`,
-        onSubmit: () => { addEv("toursback", null, {on:true, by: DEPT[S.role]}); toast("All tours back declared"); }}); break;
+        onSubmit: () => { if (ST && ST.toursBack.on){ toast(`Already declared by ${ST.toursBack.by} at ${fmtT(ST.toursBack.since)}`); return; } addEv("toursback", null, {on:true, by: DEPT[S.role]}); toast("All tours back declared"); }}); break;
     case "tb-off": modal({title:"Cancel All tours back?", submit:"Cancel All tours back", danger:true,
         body:`<div class="warnbox">Cancel it only if it was declared by mistake.</div>`,
         onSubmit: () => { addEv("toursback", null, {on:false, by: DEPT[S.role]}); toast("All tours back cancelled"); }}); break;
