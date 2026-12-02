@@ -1099,7 +1099,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 46;
+const APP_VERSION = 47;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1811,7 +1811,7 @@ function headerHTML(){
   const tab = (id, label) => `<a href="#${id}" ${S.view === id || (id === "history" && S.view === "reports") ? 'aria-current="page"' : ""}>${label}</a>`;
   const openIssues = d.issues.filter(i => i.status === "open").length;
   const demo = S.demo ? `<div class="demo practice"><div class="wrap"><span class="tag">DEMO</span><span>Practice · nothing here counts</span><button class="exit" data-act="demo-exit">Exit demo</button>
-    <span class="drow"><span class="seg" role="group" aria-label="View as">${["deck","hotel","tech","shore","admin"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
+    <span class="drow"><span class="seg" role="group" aria-label="View as">${["deck","hotel","tech","shore"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
     <button class="linkish" data-act="demo-reset">Start over</button></span></div></div>`
     : S.store.mode === "demo" && !CONFIG.standalone ? `<div class="demo"><div class="wrap"><span><b>Demo mode</b> · sample data on this device only.</span>
     <span class="seg" role="group" aria-label="View as">${["deck","hotel","tech","shore","admin"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
@@ -3958,7 +3958,7 @@ document.addEventListener("click", e => {
     case "theme": { lsSet("tb.theme", isDark() ? "light" : "dark"); applyTheme(); render(); break; }
     case "signout": S.store.signOut(); break;
     case "acct": acctModal(el); break;
-    case "demo-role": S.role = el.dataset.r; render(); break;
+    case "demo-role": if (S.demo && el.dataset.r === "admin") break; S.role = el.dataset.r; render(); break;
     case "demo-reset": S.store.reset(); ST = null; toast(S.demo ? "Demo started over" : "Sample data reloaded"); break;
     case "demo-start": startDemo(); break;
     case "demo-exit": exitDemo(); break;
