@@ -1099,7 +1099,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 47;
+const APP_VERSION = 48;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1707,7 +1707,7 @@ function makeSample(){
   const pastBase = new Date(now - 3 * 864e5); pastBase.setHours(7, 20, 0, 0);
   const pStart = pastBase.getTime(), pLast = pStart + (10*60 + 40) * M;
   const pastId = "d" + uid();
-  out.days[pastId] = {id:pastId, port:"Santorini", date:ymd(pStart), total:4312, lastTender:fmtT(pLast), plannedCycle:32, side:"PORT", fwd:true, mid:true, status:"closed", openedAt:pStart - 30*M, closedAt:pLast + 90*M};
+  out.days[pastId] = {id:pastId, port:"Santorini", date:ymd(pStart), total:4312, lastTender:fmtT(pLast), plannedCycle:32, side:"PORT", fwd:true, mid:true, status:"closed", openedAt:pStart - 30*M, closedAt:pLast + 90*M, vhf:"72", uhf:"3", estRun:15};
   const pastEv = buildDay({total:4312, start:pStart, lastTender:pLast, end:pLast + 60*M, complete:true, units:[
     {id:"T11", cap:170, driver:"Jeffery", off:0}, {id:"T14", cap:170, driver:"Said", off:6}, {id:"T15", cap:170, driver:"John", off:12},
     {id:"T16", cap:170, driver:"Marco", off:18}, {id:"T17", cap:170, driver:"Tesorio", off:30}]});
@@ -2607,6 +2607,8 @@ function syncModal(){
       const mode = f.querySelector("#mMode").dataset.val, val = Math.round(+v);
       addEv("sync", null, mode === "off" ? {mode:"off", value: val} : {value: val}, readTime(f, "mT", day().date), mode === "off" ? `Off ${num(val)} − ${num(onT)} on tenders → Ashore ${num(ashoreFromOff(val, onT))}` : `Ashore synced to ${num(val)}`); }});
 }
+/* the last day held before this one (not a plan), for VHF, UHF and run */
+function prevDay(exceptId){ return (S.data.days || []).filter(d => d.id !== exceptId && d.status !== "planned").sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.openedAt || 0) - (a.openedAt || 0))[0] || null; }
 function dayModal(existing, opts){
   const o = opts || {}, mode = o.plan ? "plan" : existing && existing.status === "planned" ? "openPlan" : existing ? "edit" : "new";
   const d = Object.assign({side:"STBD", fwd:true, mid:true}, existing || {});
@@ -2617,9 +2619,9 @@ function dayModal(existing, opts){
       <div class="two"><label class="fld"><span>Date</span><input id="mDate" type="date" value="${esc(d.date || ymd(Date.now()))}"></label>
       <label class="fld"><span>Last tender (24h)</span>${hmInput("mLast", d.lastTender || "")}</label></div>
       <div class="two"><label class="fld"><span>All aboard (24h)</span>${hmInput("mAA", d.allAboard || "")}</label><label class="fld"><span>Ship departure (24h)</span>${hmInput("mDep", d.departure || "")}</label></div>
-      <div class="four"><label class="fld"><span>VHF</span><input id="mVhf" value="${esc(d.vhf || "")}" placeholder="72"></label><label class="fld"><span>UHF</span><input id="mUhf" value="${esc(d.uhf || "")}" placeholder="3"></label>
+      <div class="four"><label class="fld"><span>VHF</span><input id="mVhf" value="${esc(d.vhf || "")}"></label><label class="fld"><span>UHF</span><input id="mUhf" value="${esc(d.uhf || "")}"></label>
         <label class="fld"><span title="Guests + crew, from the ship’s system">Total on board</span><input id="mTot" type="number" inputmode="numeric" min="0" value="${esc(d.total || "")}"></label>
-        <label class="fld"><span title="Used for the first ETAs; real run times take over as trips are logged">Run to shore (min)</span><input id="mRun" value="${esc(d.estRun ?? "")}" placeholder="15"></label></div>
+        <label class="fld"><span title="Used for the first ETAs; real run times take over as trips are logged">Run to shore (min)</span><input id="mRun" value="${esc(d.estRun ?? "")}"></label></div><div id="mPrev" class="hint" hidden></div>
       <div class="toggles"><label class="ovn"><input type="checkbox" id="mOvn" ${d.overnight ? "checked" : ""}>Overnight · ship departs the next day</label></div>
       ${mode === "plan" ? `<p class="hint" style="margin:0">Saved as planned: it does not start. On the day, tap it on Home and choose <b>Open now</b>; the pontoon side is chosen then.</p>` : ""}
       ${mode === "edit" || mode === "plan" ? "" : `<div class="fld"><span>Pontoon side</span><div class="choice" id="mSide" data-val="${d.side}" style="grid-template-columns:1fr 1fr"><button type="button" data-berth="PORT" aria-pressed="false">Port</button><button type="button" data-berth="STBD" aria-pressed="true">Starboard</button></div></div>
@@ -2646,6 +2648,10 @@ function dayModal(existing, opts){
       nums.forEach(inp => { if (touch && !narrow) inp.setAttribute("inputmode", "none"); inp.classList.add("kpt");
         inp.addEventListener("focus", () => { inp.dataset.fresh = "1"; nums.forEach(x => x.classList.toggle("kpfocus", x === inp)); const l = inp.closest("label"); f.querySelector("#kpFor").textContent = l ? l.querySelector("span").textContent.replace(/\s*\(24h\)/, "") : ""; }); });
       const first = f.querySelector("#mLast"); if (first) first.classList.add("kpfocus");
+      /* VHF, UHF and run: start from the previous port (last day held); a known port's data can replace them */
+      if (mode === "new" || mode === "openPlan" || (mode === "plan" && !existing)){ const pv = prevDay(existing && existing.id), got = [];
+        if (pv) [["#mVhf", pv.vhf, "VHF"], ["#mUhf", pv.uhf, "UHF"], ["#mRun", pv.estRun, "run"]].forEach(([id, v, l]) => { const el = f.querySelector(id); if (el && !el.value && v != null && v !== ""){ el.value = v; el.dataset.prev = String(v); got.push(l); } });
+        const ph = f.querySelector("#mPrev"); if (got.length){ ph.textContent = `${got.join(", ").replace(/, (?=[^,]*$)/, " and ")} as at the last port, ${pv.port} (${fmtDate(pv.date)}). Change them if needed.`; ph.hidden = false; } }
       /* overnight: show which times fall on the next day */
       const nextInfo = () => { const ovn = f.querySelector("#mOvn").checked;
         const tmp = {date: f.querySelector("#mDate").value || ymd(Date.now()), overnight: ovn, lastTender: normHM(f.querySelector("#mLast").value), allAboard: normHM(f.querySelector("#mAA").value), departure: normHM(f.querySelector("#mDep").value)};
@@ -2658,8 +2664,9 @@ function dayModal(existing, opts){
       f.addEventListener("input", nextInfo); f.addEventListener("click", () => setTimeout(nextInfo, 0)); nextInfo();
       /* ports: search the database while typing; a known port shows its data */
       const pIn = f.querySelector("#mPort"), res = f.querySelector("#mRes"), mem = f.querySelector("#mMem"); let chosen = null;
-      const fill = P => { const set = (id, v) => { const el = f.querySelector(id); if (el && v != null && v !== "" && !el.value){ el.value = v; el.classList.add("pm-filled"); } };
+      const fill = P => { const set = (id, v) => { const el = f.querySelector(id); if (el && v != null && v !== "" && (!el.value || el.value === el.dataset.prev)){ el.value = v; el.classList.add("pm-filled"); } };
         set("#mVhf", P.vhf); set("#mUhf", P.uhf); set("#mRun", P._st && P._st.out != null ? Math.round(P._st.out) : null);
+        const ph = f.querySelector("#mPrev"); if (ph) ph.hidden = true;
         toast("VHF, UHF and run filled from the port data · check them"); };
       const pick = async P => { chosen = P; pIn.value = P.name; res.hidden = true; mem.innerHTML = portBoxHTML(P, null, true); if (f._shFromPort) f._shFromPort(P);
         const st = await portStats(P); if (chosen !== P) return; P._st = st; mem.innerHTML = portBoxHTML(P, st, true); f.querySelector("#mUseMem").addEventListener("click", () => fill(P)); };
