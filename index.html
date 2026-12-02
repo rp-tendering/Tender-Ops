@@ -1092,7 +1092,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 44;
+const APP_VERSION = 45;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1273,7 +1273,7 @@ function compute(day, events){
       case "cap": u.cap = e.cap; text = `Max load set to ${e.cap}`; break;
       case "driver": u.driver = e.driver; text = `Driver changed to ${e.driver}`; break;
       case "status": u.flag = e.status === "ok" ? null : {status:e.status, text:e.text || "", since:e.t}; kind = e.status === "emergency" ? "em" : "status";
-        text = e.status === "ok" ? "Status cleared · back to normal" : `${STATUS[e.status] || e.status}${e.text ? " · " + e.text : ""}`; changes.push(e.t); break;
+        text = e.status === "ok" ? `Status cleared · back to normal${e.late ? ` · added later · ${e.by || ""}` : ""}` : `${STATUS[e.status] || e.status}${e.text ? " · " + e.text : ""}`; changes.push(e.t); break;
       case "note": u.note = e.text || ""; text = e.text ? `Note: ${e.text}` : "Note cleared"; break;
       case "sync": { const prev = ashore;
         if (e.mode === "off"){ const onT = paxOnTenders(Object.values(units)); ashore = ashoreFromOff(+e.value, onT);
@@ -2249,13 +2249,28 @@ function deckEditModal(d){
 function addMissingModal(d){
   const evs = repEvents() || [], st = compute(d, evs);
   const opt = (v, l, on) => `<button type="button" data-k="${v}" aria-pressed="${v === "toursback"}">${l}${on ? `<small>already at ${fmtT(on)}</small>` : ""}</button>`;
+  /* units whose last status in the day was never cleared (hoisting hides it on the board, but the log still shows it until then) */
+  const lastSt = {}; evs.filter(e => e.type === "status" && e.unit).sort((a, b) => a.t - b.t).forEach(e => { lastSt[e.unit] = e; });
+  const flagged = Object.values(lastSt).filter(e => e.status !== "ok").map(e => ({id: e.unit, full: (st.list.find(x => x.id === e.unit) || {}).full || fullName(e.unit), flag: {status: e.status, since: e.t}}));
   modal({title:`Add missing entry · ${d.port}`, submit:"Add",
-    body:`<div class="choice" id="amK" role="group" aria-label="Entry" style="grid-template-columns:1fr 1fr;margin-bottom:10px">${opt("toursback", "All tours back", st.toursBack.on && st.toursBack.since)}${opt("opentender", "Open Tender", st.openTender.on && st.openTender.since)}</div>
+    body:`<div class="choice" id="amK" role="group" aria-label="Entry" style="grid-template-columns:1fr 1fr;margin-bottom:10px">${opt("toursback", "All tours back", st.toursBack.on && st.toursBack.since)}${opt("opentender", "Open Tender", st.openTender.on && st.openTender.since)}<button type="button" data-k="normal" aria-pressed="false" style="grid-column:1/-1" ${flagged.length ? "" : "disabled"}>Back to normal<small>${flagged.length ? "a unit whose status was never cleared" : "every unit ended the day Normal"}</small></button></div>
+      ${flagged.length ? `<label class="fld" id="amUw" hidden><span>Unit</span><select class="f" id="amU">${flagged.map(u => `<option value="${esc(u.id)}">${esc(u.full)} · ${esc(STATUS[u.flag.status] || u.flag.status)} since ${fmtT(u.flag.since)}</option>`).join("")}</select></label>` : ""}
       <label class="fld"><span>Time (24h) on ${esc(d.date)}</span>${hmInput("amT", "", "")}</label>
       <p class="hint" style="margin:0">Goes into the log as “added later · ${DEPT[S.role]}”. Chart, report and Excel update straight away.</p><div class="err" id="amErr" role="alert"></div>`,
-    onOpen: f => f.querySelectorAll("#amK button").forEach(b => b.addEventListener("click", () => f.querySelectorAll("#amK button").forEach(x => x.setAttribute("aria-pressed", String(x === b))))),
+    onOpen: f => f.querySelectorAll("#amK button").forEach(b => b.addEventListener("click", () => { f.querySelectorAll("#amK button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); const w = f.querySelector("#amUw"); if (w) w.hidden = b.dataset.k !== "normal"; })),
     onSubmit: f => {
       const type = (f.querySelector('#amK [aria-pressed="true"]') || {}).dataset?.k || "toursback", hm = normHM(f.querySelector("#amT").value);
+      if (type === "normal"){
+        const u = flagged.find(x => x.id === (f.querySelector("#amU") || {}).value);
+        if (!hm){ f.querySelector("#amErr").textContent = "Write the time, e.g. 18:28."; return false; }
+        if (!u) return false;
+        const t = hmToMs(d.date, hm);
+        if (t < u.flag.since){ f.querySelector("#amErr").textContent = `${u.full} was set to ${STATUS[u.flag.status] || u.flag.status} at ${fmtT(u.flag.since)}: choose a later time.`; return false; }
+        const e = {id:"e" + uid(), c:seq(), type:"status", unit:u.id, t, status:"ok", text:"", by: DEPT[S.role], late:true};
+        S.store.addEvent(d.id, e);
+        if (!(S.data.currentDay && S.data.currentDay.id === d.id)) S.rep.ev = evs.concat([e]);
+        toast(`${u.full} back to normal ${hm} added`); setTimeout(render, 0); return;
+      }
       const already = type === "toursback" ? st.toursBack.on : st.openTender.on;
       if (!hm){ f.querySelector("#amErr").textContent = "Write the time, e.g. 18:28."; return false; }
       if (already){ f.querySelector("#amErr").textContent = `${type === "toursback" ? "All tours back" : "Open Tender"} is already in this day’s log.`; return false; }
@@ -3004,11 +3019,20 @@ function issueModal(existing, unitName){
       S.store.saveIssue(rec); toast(existing ? "Issue updated" : `Issue logged on ${fullName(rec.unitName)}`);
     }});
 }
+/* the unit on today's board that still shows a status (Technical issue, PVI/PDI, Emergency) */
+function flaggedUnit(name){ const dd = S.data.currentDay; if (!dd || dd.status !== "open" || !ST) return null; return ST.list.find(u => u.name === name && u.flag) || null; }
 function resolveModal(i){
+  const fu = flaggedUnit(i.unitName), lbl = fu ? STATUS[fu.flag.status] || fu.flag.status : "";
+  const back = !fu ? "" : isAdmin() ? `<label class="toggles"><label><input type="checkbox" id="mBack" ${fu.flag.status === "tech" ? "checked" : ""}><span>Also set ${esc(fu.full)} back to <b>Normal</b> on the board (now: ${esc(lbl)})</span></label></label>`
+    : `<div class="warnbox">${esc(fu.full)} is still shown as <b>${esc(lbl)}</b> on the board. Ask Deck to set it back to Normal.</div>`;
   modal({title:`Resolve · ${fullName(i.unitName)}`, submit:"Mark resolved",
     body: `<p style="margin:0">${esc(i.text)}</p><label class="fld"><span>What was done</span><textarea id="mRes" placeholder="e.g. Strainer cleaned, tested OK"></textarea></label>
-      <div class="two"><label class="fld"><span>Date</span><input id="mD" type="date" value="${ymd(Date.now())}"></label><label class="fld"><span>Time (24h)</span>${hmInput("mTi", fmtT(Date.now()))}</label></div>`,
-    onSubmit: f => { S.store.saveIssue({id:i.id, status:"resolved", resolution: f.querySelector("#mRes").value.trim(), resolvedAt: hmToMs(f.querySelector("#mD").value, normHM(f.querySelector("#mTi").value)) ?? Date.now()}); toast("Issue resolved"); }});
+      <div class="two"><label class="fld"><span>Date</span><input id="mD" type="date" value="${ymd(Date.now())}"></label><label class="fld"><span>Time (24h)</span>${hmInput("mTi", fmtT(Date.now()))}</label></div>${back}`,
+    onSubmit: f => { const at = hmToMs(f.querySelector("#mD").value, normHM(f.querySelector("#mTi").value)) ?? Date.now();
+      S.store.saveIssue({id:i.id, status:"resolved", resolution: f.querySelector("#mRes").value.trim(), resolvedAt: at});
+      const cb = f.querySelector("#mBack"), u = cb && cb.checked ? flaggedUnit(i.unitName) : null;
+      if (u){ addEv("status", u.id, {status:"ok", text:""}, ymd(at) === day().date ? at : Date.now(), `${u.full} back to normal`); toast(`Issue resolved · ${u.full} back to normal`); }
+      else toast("Issue resolved"); }});
 }
 function csvFor(d, st){
   const rows = [["Date","Port","Time","Unit","Event","Pax","Driver"]];
@@ -3518,7 +3542,7 @@ function tenderDetailHTML(){
       <div class="card"><h3>Issues</h3>
       ${I.all.length ? `<div class="til">${I.all.map(i => `<div class="${i.status}"><div class="h"><b>${esc(i.category)}</b><span class="status ${i.status}">${i.status}</span>${rep30(i) > 1 ? `<span class="pill warn">${rep30(i)}× in 30 days</span>` : ""}</div><p>${esc(i.text)}</p>
         <span class="when">${dLabel(i.t, {day:"numeric", month:"short", year:"numeric"})} ${fmtT(i.t)}${i.port ? " · " + esc(i.port) : ""}${i.status === "resolved" ? ` · resolved in ${dur(i)}` : ""}</span>${i.resolution ? `<div class="res">${esc(i.resolution)}</div>` : ""}
-        ${canIssues() ? `<div class="row-btns">${i.status === "open" ? `<button class="btn small" data-act="resolve" data-id="${i.id}">Resolve</button>` : ""}<button class="btn small" data-act="edit-issue" data-id="${i.id}">Edit</button></div>` : ""}</div>`).join("")}</div>` : `<p class="hint" style="margin:0">No issues reported for Tender ${t.num}.</p>`}</div></div></section>`;
+        ${canIssues() ? `<div class="row-btns">${i.status === "open" ? `<button class="btn small" data-act="resolve" data-id="${i.id}">Resolve</button>` : `<button class="btn small" data-act="reopen" data-id="${i.id}">Reopen</button>`}<button class="btn small" data-act="edit-issue" data-id="${i.id}">Edit</button></div>` : ""}</div>`).join("")}</div>` : `<p class="hint" style="margin:0">No issues reported for Tender ${t.num}.</p>`}</div></div></section>`;
 }
 function tvXLSX(){
   const t = TENDERS.find(x => x.id === S.tv.sel); if (!t) return; const name = "T" + t.num, U = tenderUse(t.id), I = tenderIssues(name), [a, b] = tvRange();
