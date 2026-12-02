@@ -81,6 +81,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .icon-btn:hover{background:var(--surface-2)}
 .demo{background:var(--accent-soft);border-bottom:1px solid var(--line);font-size:13px}
 .demo .wrap{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-block:6px}
+.demo.practice{background:#f4b400;color:#1d1d1d;border-bottom:2px solid #b07f00}
+.demo.practice .seg{border-color:#1d1d1d55}.demo.practice .seg button{color:#1d1d1d}.demo.practice .seg button[aria-pressed="true"]{background:#1d1d1d;color:#f4b400}
+.demo.practice .tag{font-weight:800;letter-spacing:.08em;background:#1d1d1d;color:#f4b400;border-radius:5px;padding:2px 7px}
+.demo.practice .drow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;flex-basis:100%}
+.demo.practice .exit{margin-left:auto;border:1px solid #1d1d1d;background:#1d1d1d;color:#fff;border-radius:7px;padding:4px 12px;font-weight:700;font-size:12.5px;cursor:pointer}
+.lgdemo{display:flex;flex-direction:column;gap:4px;align-items:center;border-top:1px solid var(--line);padding-top:12px}
+.lgdemo .hint{font-size:12.5px;color:var(--muted);text-align:center}
 .chip.deckedit{display:inline-flex;align-items:center;gap:6px;background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
 .sortbtn{border:0;background:none;padding:0;font:inherit;color:inherit;font-weight:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;white-space:nowrap}.sortbtn span{font-size:.8em;margin-left:3px;color:var(--accent)}.sortbtn .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--surface)}
@@ -1092,7 +1099,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 45;
+const APP_VERSION = 46;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1505,8 +1512,8 @@ function statusHTML(day, st, est, lastSync){
 }
 
 /* ---------------- stores ---------------- */
-function createLocalStore(){
-  const KEY = CONFIG.standalone ? "tom.deck.offline.v1" : "tom.demo.v7";
+function createLocalStore(key, sample){
+  const KEY = key || (CONFIG.standalone ? "tom.deck.offline.v1" : "tom.demo.v7"), mk = sample || makeSample;
   let mem = null; const listeners = [];
   const read = () => { const s = lsGet(KEY); if (s){ try { return JSON.parse(s); } catch(e){} } return mem; };
   const db = () => read() || {days:{}, events:{}, issues:{}};
@@ -1523,8 +1530,9 @@ function createLocalStore(){
   return {
     mode:"demo",
     onChange(f){ listeners.push(f); f(snap()); },
-    seedIfEmpty(){ if (!read()) write(makeSample()); },
-    reset(){ write(makeSample()); },
+    seedIfEmpty(){ if (!read()) write(mk()); },
+    reset(){ write(mk()); },
+    detach(){ listeners.length = 0; },
     saveDay: day => mut(d => { d.days[day.id] = Object.assign({}, d.days[day.id], clean(day)); }),
     addEvent: (dayId, e) => mut(d => { (d.events[dayId] = d.events[dayId] || []).push(clean(e)); }),
     updateEvent: (dayId, id, p) => mut(d => { const a = d.events[dayId] || []; const i = a.findIndex(x => x.id === id); if (i >= 0) a[i] = Object.assign({}, a[i], clean(p)); }),
@@ -1616,6 +1624,28 @@ async function createFirebaseStore(){
       for (let i = 0; i < iss.length; i += 400){ const b = fs.batch(); iss.slice(i, i + 400).forEach(x => b.set(fs.collection("issues").doc(x.id), clean(x), {merge:true})); await b.commit(); }
     }
   };
+}
+
+/* ---------------- practice (demo) for new users: kept on this device only, never on the server ---------------- */
+/* the sample without the day in progress: one closed example day in History, no day open, so the user can open a port */
+function makePractice(){
+  const o = makeSample();
+  Object.values(o.days).forEach(d => { if (d.status === "open"){ delete o.days[d.id]; delete o.events[d.id]; } });
+  o.messages = {};
+  Object.values(o.issues).forEach(x => { if (x.status === "open") delete o.issues[x.id]; });
+  return o;
+}
+function startDemo(){
+  S.liveStore = S.store; S.demo = true;
+  S.store = createLocalStore("tom.practice.v1", makePractice);
+  S.store.reset(); S.role = "deck"; S.view = "board"; ST = null;
+  S.store.onChange(setData); location.hash = "board"; render(); window.scrollTo(0, 0);
+}
+function exitDemo(){
+  S.store.detach(); S.store = S.liveStore; S.liveStore = null; S.demo = false;
+  S.role = null; S.data = {days:[], currentDay:null, events:[], issues:[], messages:[], feedback:[], presence:[]}; ST = null;
+  try { localStorage.removeItem("tom.practice.v1"); } catch(e){}
+  render();
 }
 
 /* ---------------- sample data (demo mode only) ---------------- */
@@ -1775,18 +1805,21 @@ function render(){
 
 function headerHTML(){
   const d = S.data;
-  const conn = CONFIG.standalone ? `<span class="chip" title="Works without internet · data is stored on this device"><span class="dot"></span>Offline · this device</span>` : S.store.mode === "demo" ? `<span class="chip"><span class="dot"></span>This device</span>`
+  const conn = S.demo ? "" : CONFIG.standalone ? `<span class="chip" title="Works without internet · data is stored on this device"><span class="dot"></span>Offline · this device</span>` : S.store.mode === "demo" ? `<span class="chip"><span class="dot"></span>This device</span>`
     : d.offline ? `<span class="chip off" title="Changes are saved on this device and sync when back online"><span class="dot"></span>Offline${d.pending ? " · pending" : ""}</span>`
     : `<span class="chip livechip"><span class="dot"></span>Live</span>`;
   const tab = (id, label) => `<a href="#${id}" ${S.view === id || (id === "history" && S.view === "reports") ? 'aria-current="page"' : ""}>${label}</a>`;
   const openIssues = d.issues.filter(i => i.status === "open").length;
-  const demo = S.store.mode === "demo" && !CONFIG.standalone ? `<div class="demo"><div class="wrap"><span><b>Demo mode</b> · sample data on this device only.</span>
+  const demo = S.demo ? `<div class="demo practice"><div class="wrap"><span class="tag">DEMO</span><span>Practice · nothing here counts</span><button class="exit" data-act="demo-exit">Exit demo</button>
+    <span class="drow"><span class="seg" role="group" aria-label="View as">${["deck","hotel","tech","shore","admin"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
+    <button class="linkish" data-act="demo-reset">Start over</button></span></div></div>`
+    : S.store.mode === "demo" && !CONFIG.standalone ? `<div class="demo"><div class="wrap"><span><b>Demo mode</b> · sample data on this device only.</span>
     <span class="seg" role="group" aria-label="View as">${["deck","hotel","tech","shore","admin"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
     <button class="linkish" data-act="demo-reset">Reset sample</button></div></div>` : "";
   return `<header class="top"><div class="wrap">
     <div class="brand">${boatSVG(false)}<div><b>Tendering Operations</b><span>${esc(CONFIG.shipName)} · <i class="credit">made by Erio</i>${S.role === "admin" ? ` · <b class="ver mono">v${APP_VERSION}</b>` : ""}</span></div></div>
     <nav class="tabs">${tab("board", d.currentDay ? "Board" : "Home")}${d.currentDay ? tab("log","Log") : ""}${tab("issues","Tenders" + (openIssues ? ` <i class="badge warnb">${openIssues}</i>` : ""))}${CONFIG.standalone || !d.currentDay ? "" : tab("chat","Chat" + (unreadCount() ? ` <i class="badge">${unreadCount()}</i>` : ""))}${tab("history","History")}${tab("ports","Ports")}${CONFIG.standalone ? "" : tab("feedback","Feedback").replace("<a ", '<a class="fbtab" ')}</nav>
-    <div class="who">${conn}${CONFIG.standalone ? "" : `<button class="chip onlbtn" data-act="online" title="Who is online"><span class="dot"></span>${Math.max(1, onlineList().length)} online</button>`}${S.data.currentDay && ST && ST.openTender.on && S.view !== "board" ? `<span class="chip ot">Open Tender</span>` : ""}${S.data.currentDay && ST && ST.toursBack.on && S.view !== "board" ? `<span class="chip ot">Tours back</span>` : ""}
+    <div class="who">${conn}${CONFIG.standalone || S.demo ? "" : `<button class="chip onlbtn" data-act="online" title="Who is online"><span class="dot"></span>${Math.max(1, onlineList().length)} online</button>`}${S.data.currentDay && ST && ST.openTender.on && S.view !== "board" ? `<span class="chip ot">Open Tender</span>` : ""}${S.data.currentDay && ST && ST.toursBack.on && S.view !== "board" ? `<span class="chip ot">Tours back</span>` : ""}
       <button class="chip tzbtn" data-act="tz" title="${dayTZ() ? "Ship's time for this tender day" : "Time shown in the app"} · tap for details"><b class="mono">${fmtT(Date.now())}</b> ${tzLabel(TZ ?? devOff())}${dayTZ() ? " · ship" : ""}</button>
       ${fsOK() ? `<button class="icon-btn fsbtn" data-act="fs" title="${fsOn() ? "Exit full screen" : "Full screen"}" aria-label="${fsOn() ? "Exit full screen" : "Full screen"}">${fsOn() ? FS_OFF : FS_ON}</button>` : ""}
       <button class="icon-btn themebtn" data-act="theme" title="${isDark() ? "Switch to light" : "Switch to dark"}" aria-label="${isDark() ? "Switch to light" : "Switch to dark"}">${isDark() ? SUN : MOON}</button>
@@ -2155,6 +2188,7 @@ function loginHTML(){
     <div class="fld"><span>Password</span><input id="lgPw" type="password" autocomplete="current-password" enterkeyhint="go" required></div>
     <div class="err" id="lgErr" role="alert"></div>
     <button class="btn primary" type="submit">Sign in</button>
+    ${CONFIG.firebase ? `<div class="lgdemo"><button class="btn ghost" type="button" data-act="demo-start">Try the demo</button><span class="hint">Practice only · no password · nothing is saved or shared</span></div>` : ""}
     <span class="lgfoot">${esc(CONFIG.shipName)} · tendering operations<br><i class="credit">made by Erio</i></span></form></div>`;
 }
 function bindLogin(){
@@ -3925,7 +3959,9 @@ document.addEventListener("click", e => {
     case "signout": S.store.signOut(); break;
     case "acct": acctModal(el); break;
     case "demo-role": S.role = el.dataset.r; render(); break;
-    case "demo-reset": S.store.reset(); toast("Sample data reloaded"); break;
+    case "demo-reset": S.store.reset(); ST = null; toast(S.demo ? "Demo started over" : "Sample data reloaded"); break;
+    case "demo-start": startDemo(); break;
+    case "demo-exit": exitDemo(); break;
     case "open-day": dayModal(null); break;
     case "port": portModal(); break;
     case "plan-day": dayModal(null, {plan:true}); break;
@@ -4064,6 +4100,7 @@ setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "boa
     catch(e){ $("#app").innerHTML = `<div class="wrap login"><div class="emptystate"><h2>Cannot reach the server</h2><p>${esc(e.message)}. Check the ship’s internet connection and reload.</p></div></div>`; return; }
     S.store.onChange(setData);
     S.store.onAuth(user => {
+      if (S.demo) return;
       S.role = user ? (Object.keys(CONFIG.accounts).find(k => CONFIG.accounts[k] === user.email) || null) : null;
       if (user && !S.role){ toast("This account has no access"); S.store.signOut(); }
       if (!user){ S.data = {days:[], currentDay:null, events:[], issues:[], messages:[]}; ST = null; }
