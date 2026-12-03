@@ -176,7 +176,7 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .otbar .btn{margin-left:auto;background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}
 .otbtn{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
 .chip.ot{background:var(--ok);color:#fff;border-color:var(--ok)}
-.chip.role.d-hotel{background:var(--ht);border-color:var(--ht)} .chip.role.d-tech{background:var(--tc);border-color:var(--tc)}
+.chip.role.d-deck{background:#1a73e8;border-color:#1a73e8} .chip.role.d-deck,.chip.role.d-hotel,.chip.role.d-tech,.chip.role.d-shore,.chip.role.d-admin{color:#fff} .chip.role.d-hotel{background:var(--ht);border-color:var(--ht)} .chip.role.d-tech{background:var(--tc);border-color:var(--tc)}
 .chip.role.d-shore{background:#2a9d8f;border-color:#2a9d8f} .chip.role.d-admin{background:#13212f;border-color:#e4570f;box-shadow:inset 0 0 0 1px #e4570f}
 .badge.warnb{background:var(--crit);color:#fff}
 .badge{font-style:normal;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:0 6px;font-size:12px;font-family:var(--f-body);font-weight:700;margin-left:2px}
@@ -1100,7 +1100,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 50;
+const APP_VERSION = 51;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
