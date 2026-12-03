@@ -1100,7 +1100,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 49;
+const APP_VERSION = 50;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2167,15 +2167,20 @@ function importModal(o){
     }});
 }
 /* Admin only: access log, how many times each department signed in (Admin's own sign-ins and the demo are never counted) */
+const ACC_PER = [["30","30 days",30],["90","3 months",91],["365","12 months",365],["all","All",0]];
+function accPer(){ const v = lsGet("tom.accper"); return ACC_PER.find(x => x[0] === v) || ACC_PER[0]; }
 function accessOK(){ return S.role === "admin" && !S.demo && !!S.store.getLogins; }
 async function loadAccess(){
   const t0 = new Date(); t0.setHours(0, 0, 0, 0); S.acc = {loading:true, list:[]}; render();
-  try { const L = await S.store.getLogins(t0.getTime() - 29 * 864e5); S.acc = {list: L.filter(x => String(x.dept).toUpperCase() !== "ADMIN").sort((a,b) => b.t - a.t)}; }
+  const per = accPer();
+  try { const L = await S.store.getLogins(per[2] ? t0.getTime() - (per[2] - 1) * 864e5 : 0); S.acc = {list: L.filter(x => String(x.dept).toUpperCase() !== "ADMIN").sort((a,b) => b.t - a.t)}; }
   catch(e){ S.acc = {list:[], err: e && e.code === "permission-denied" ? "Access denied by the server." : "Cannot load the access log now."}; }
   if (S.view === "history" && S.accOpen) render();
 }
 function accessHTML(){
-  const head = `<div class="panel-head"><button class="btn" data-act="acc-back">← All days</button><h2>Access log</h2><button class="btn" data-act="acc-reload">Refresh</button></div>`;
+  const per = accPer();
+  const head = `<div class="panel-head"><button class="btn" data-act="acc-back">← All days</button><h2>Access log</h2><button class="btn" data-act="acc-reload">Refresh</button></div>
+    <div class="rp-flt"><span class="lbl">Period</span>${ACC_PER.map(([v, l]) => `<button class="fchip" data-act="acc-per" data-v="${v}" aria-pressed="${per[0] === v}">${l}</button>`).join("")}</div>`;
   const A = S.acc || {loading:true, list:[]};
   if (A.loading) return `<section class="panel">${head}<p>Loading…</p></section>`;
   if (A.err) return `<section class="panel">${head}<p class="hint">${esc(A.err)}</p></section>`;
@@ -2184,17 +2189,18 @@ function accessHTML(){
   const rows = DEPS.map(([name, dep, k]) => { const a = L.filter(x => String(x.dept).toUpperCase() === dep);
     return {name, k, d1: a.filter(x => x.t >= today).length, d7: a.filter(x => x.t >= today - 6 * DAY).length, d30: a.length}; });
   const tot = k => rows.reduce((n, r) => n + r[k], 0);
-  const dname = t => t >= today ? "Today" : t >= today - DAY ? "Yesterday" : new Date(t).toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"});
+  const yr = new Date().getFullYear();
+  const dname = t => t >= today ? "Today" : t >= today - DAY ? "Yesterday" : new Date(t).toLocaleDateString("en-GB", Object.assign({weekday:"short", day:"numeric", month:"short"}, new Date(t).getFullYear() !== yr ? {year:"numeric"} : {}));
   const kOf = dep => (DEPS.find(x => x[1] === String(dep).toUpperCase()) || ["", "", "deck"]);
   let lastDay = "", list = "";
   L.forEach(x => { const dn = dname(x.t); if (dn !== lastDay){ lastDay = dn; list += `<tr class="accday"><td colspan="2">${dn}</td></tr>`; }
     const k = kOf(x.dept); list += `<tr><td class="mono">${fmtT(x.t)}</td><td><b class="chip role d-${k[2]}">${k[0] || esc(x.dept)}</b></td></tr>`; });
   return `<section class="panel">${head}
     <h3 class="bh">Sign-ins</h3>
-    <div class="tablebox"><table class="lgtab"><thead><tr><th>Account</th><th class="r">Today</th><th class="r">7 days</th><th class="r">30 days</th></tr></thead>
+    <div class="tablebox"><table class="lgtab"><thead><tr><th>Account</th><th class="r">Today</th><th class="r">7 days</th><th class="r">${per[1]}</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td><b class="chip role d-${r.k}">${r.name}</b></td><td class="r mono">${r.d1}</td><td class="r mono">${r.d7}</td><td class="r mono">${r.d30}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td><b>Total</b></td><td class="r mono"><b>${tot("d1")}</b></td><td class="r mono"><b>${tot("d7")}</b></td><td class="r mono"><b>${tot("d30")}</b></td></tr></tfoot></table></div>
-    <h3 class="bh" style="margin-top:18px">Last 30 days</h3>
+    <h3 class="bh" style="margin-top:18px">${per[2] ? "Last " + per[1] : "All sign-ins"}</h3>
     ${L.length ? `<div class="tablebox"><table class="lgtab acclist"><thead><tr><th>Time</th><th>Account</th></tr></thead><tbody>${list}</tbody></table></div>` : `<p class="hint">No sign-ins yet.</p>`}
     <p class="hint" style="margin:10px 0 0">Each time someone signs in with the password. Admin sign-ins and the demo are not counted. Only Admin sees this.</p></section>`;
 }
@@ -4112,6 +4118,7 @@ document.addEventListener("click", e => {
     case "hist-back": S.hist = null; S.histEvents = null; render(); break;
     case "acc-open": S.accOpen = true; window.scrollTo(0, 0); loadAccess(); break;
     case "acc-reload": loadAccess(); break;
+    case "acc-per": lsSet("tom.accper", el.dataset.v); loadAccess(); break;
     case "acc-back": S.accOpen = false; S.acc = null; render(); break;
     case "csv-hist": { const d = S.data.days.find(x => x.id === S.hist); if (d && S.histEvents) csvFor(d, compute(d, S.histEvents)); break; }
   }
