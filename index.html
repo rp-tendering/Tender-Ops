@@ -209,6 +209,7 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .acctmenu{position:fixed;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(6,14,22,.28);padding:14px;display:flex;flex-direction:column;gap:12px}
 .acctmenu .am-h{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:13px}
 .acctmenu .am-so{width:100%;min-height:44px;justify-content:center}
+.tablebox:has(.lgtab){max-width:620px}.lgtab th.r,.lgtab td.r{text-align:right}.lgtab td,.lgtab th{white-space:nowrap}.lgtab tfoot td{border-top:2px solid var(--line)}.lgtab .accday td{background:var(--bg2,rgba(127,127,127,.08));font-weight:600;font-size:13px;color:var(--muted)}.lgtab .chip{font-size:11px;padding:3px 8px}.lgtab td,.lgtab th{padding-left:6px;padding-right:6px}
 .modal.acctbox{width:min(360px,100%)}
 .themebtn{display:inline-flex;align-items:center;justify-content:center;width:34px;padding:0}
 .grow.head .cb{flex-direction:row;align-items:center;gap:8px}
@@ -1099,7 +1100,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 48;
+const APP_VERSION = 49;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1546,6 +1547,8 @@ function createLocalStore(key, sample){
     deleteMessages: ids => mut(d => { ids.forEach(id => { if (d.messages) delete d.messages[id]; }); }),
     getMessages: async dayId => Object.values(db().messages || {}).filter(m => m.dayId === dayId).sort((a,b) => a.t - b.t),
     savePresence: x => { const d = db(); d.presence = d.presence || {}; d.presence[x.id] = x; mem = d; lsSet(KEY, JSON.stringify(d)); },
+    saveLogin: x => { const d = db(); d.logins = d.logins || {}; d.logins[x.id] = x; mem = d; lsSet(KEY, JSON.stringify(d)); },
+    getLogins: async since => Object.values(db().logins || {}).filter(x => x.t >= since),
     saveFeedback: f => mut(d => { d.feedback = d.feedback || {}; d.feedback[f.id] = Object.assign({}, d.feedback[f.id], clean(f)); }),
     deleteDay: dayId => mut(d => { delete d.events[dayId]; delete d.days[dayId]; }),
     exportAll: () => JSON.stringify({app:"tendering-ops-deck", v:1, saved:Date.now(), data:db()}),
@@ -1608,6 +1611,9 @@ async function createFirebaseStore(){
     deleteMessages: async ids => { for (let i = 0; i < ids.length; i += 400){ const b = fs.batch(); ids.slice(i, i + 400).forEach(id => b.delete(fs.collection("messages").doc(id))); await b.commit().catch(fail); } },
     getMessages: async dayId => (await fs.collection("messages").where("dayId", "==", dayId).get()).docs.map(d => d.data()).sort((a,b) => a.t - b.t),
     savePresence: x => { fs.collection("presence").doc(x.id).set(clean(x)).catch(() => {}); },
+    /* sign-ins: each department's sign-in is written once; only Admin reads them (Admin's own are never written) */
+    saveLogin: x => { fs.collection("logins").doc(x.id).set(clean(x)).catch(() => {}); },
+    getLogins: async since => (await fs.collection("logins").where("t", ">=", since).get()).docs.map(d => d.data()),
     saveFeedback: f => w(fs.collection("feedback").doc(f.id).set(clean(f), {merge:true})),
     resetDay: async dayId => { const snap = await dayRef(dayId).collection("events").get(); const docs = snap.docs;
       for (let i = 0; i < docs.length; i += 400){ const b = fs.batch(); docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit().catch(fail); } },
@@ -2160,7 +2166,40 @@ function importModal(o){
       return false;
     }});
 }
+/* Admin only: access log, how many times each department signed in (Admin's own sign-ins and the demo are never counted) */
+function accessOK(){ return S.role === "admin" && !S.demo && !!S.store.getLogins; }
+async function loadAccess(){
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0); S.acc = {loading:true, list:[]}; render();
+  try { const L = await S.store.getLogins(t0.getTime() - 29 * 864e5); S.acc = {list: L.filter(x => String(x.dept).toUpperCase() !== "ADMIN").sort((a,b) => b.t - a.t)}; }
+  catch(e){ S.acc = {list:[], err: e && e.code === "permission-denied" ? "Access denied by the server." : "Cannot load the access log now."}; }
+  if (S.view === "history" && S.accOpen) render();
+}
+function accessHTML(){
+  const head = `<div class="panel-head"><button class="btn" data-act="acc-back">← All days</button><h2>Access log</h2><button class="btn" data-act="acc-reload">Refresh</button></div>`;
+  const A = S.acc || {loading:true, list:[]};
+  if (A.loading) return `<section class="panel">${head}<p>Loading…</p></section>`;
+  if (A.err) return `<section class="panel">${head}<p class="hint">${esc(A.err)}</p></section>`;
+  const DAY = 864e5, t0 = new Date(); t0.setHours(0, 0, 0, 0); const today = t0.getTime(), L = A.list;
+  const DEPS = [["Deck","DECK","deck"],["Hotel","HOTEL","hotel"],["Tech","TECH","tech"],["Shoreside","SHORE","shore"]];
+  const rows = DEPS.map(([name, dep, k]) => { const a = L.filter(x => String(x.dept).toUpperCase() === dep);
+    return {name, k, d1: a.filter(x => x.t >= today).length, d7: a.filter(x => x.t >= today - 6 * DAY).length, d30: a.length}; });
+  const tot = k => rows.reduce((n, r) => n + r[k], 0);
+  const dname = t => t >= today ? "Today" : t >= today - DAY ? "Yesterday" : new Date(t).toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"});
+  const kOf = dep => (DEPS.find(x => x[1] === String(dep).toUpperCase()) || ["", "", "deck"]);
+  let lastDay = "", list = "";
+  L.forEach(x => { const dn = dname(x.t); if (dn !== lastDay){ lastDay = dn; list += `<tr class="accday"><td colspan="2">${dn}</td></tr>`; }
+    const k = kOf(x.dept); list += `<tr><td class="mono">${fmtT(x.t)}</td><td><b class="chip role d-${k[2]}">${k[0] || esc(x.dept)}</b></td></tr>`; });
+  return `<section class="panel">${head}
+    <h3 class="bh">Sign-ins</h3>
+    <div class="tablebox"><table class="lgtab"><thead><tr><th>Account</th><th class="r">Today</th><th class="r">7 days</th><th class="r">30 days</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td><b class="chip role d-${r.k}">${r.name}</b></td><td class="r mono">${r.d1}</td><td class="r mono">${r.d7}</td><td class="r mono">${r.d30}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td><b>Total</b></td><td class="r mono"><b>${tot("d1")}</b></td><td class="r mono"><b>${tot("d7")}</b></td><td class="r mono"><b>${tot("d30")}</b></td></tr></tfoot></table></div>
+    <h3 class="bh" style="margin-top:18px">Last 30 days</h3>
+    ${L.length ? `<div class="tablebox"><table class="lgtab acclist"><thead><tr><th>Time</th><th>Account</th></tr></thead><tbody>${list}</tbody></table></div>` : `<p class="hint">No sign-ins yet.</p>`}
+    <p class="hint" style="margin:10px 0 0">Each time someone signs in with the password. Admin sign-ins and the demo are not counted. Only Admin sees this.</p></section>`;
+}
 function historyHTML(){
+  if (S.accOpen && accessOK()) return accessHTML();
   if (S.hist){
     const d = S.data.days.find(x => x.id === S.hist);
     if (!d){ S.hist = null; return historyHTML(); }
@@ -2173,7 +2212,7 @@ function historyHTML(){
       <h3 class="bh">Chat</h3>${S.histMsgs && S.histMsgs.length ? `<div class="mlist hist">${msgsHTML(S.histMsgs)}</div>` : `<p class="hint" style="margin:0">No chat messages on this day.</p>`}</section>`;
   }
   const days = S.data.days;
-  return `<section class="panel"><div class="panel-head"><h2>Tender days</h2>${days.length ? `<button class="btn" data-act="per-open">Period report</button>` : ""}${isAdmin() ? `<button class="btn" data-act="plan-day">Plan tender day</button>` : ""}<button class="icon-btn hbtn" data-act="help" data-k="history" aria-label="Help">?</button></div>
+  return `<section class="panel"><div class="panel-head"><h2>Tender days</h2>${days.length ? `<button class="btn" data-act="per-open">Period report</button>` : ""}${isAdmin() ? `<button class="btn" data-act="plan-day">Plan tender day</button>` : ""}${accessOK() ? `<button class="btn" data-act="acc-open">Access log</button>` : ""}<button class="icon-btn hbtn" data-act="help" data-k="history" aria-label="Help">?</button></div>
     ${(S.data.planned || []).length ? `<div class="planrow"><span class="lbl">Planned</span>${S.data.planned.map(pd => `<button class="fchip" data-act="plan-view" data-id="${pd.id}">${esc(pd.port)} · ${fmtDate(pd.date).replace(/^\w+, /, "")}</button>`).join("")}</div>` : ""}
     ${days.length ? `<div class="days">${days.map(d => { const s = daySum(d); return `<button class="dayc" data-act="hist-open" data-id="${d.id}">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(d.port)}</b><span class="status ${d.status === "open" ? "open" : "resolved"}">${d.status === "open" ? "Today" : "Closed"}</span></div>
@@ -2201,7 +2240,9 @@ function bindLogin(){
     /* the account is typed in full, upper or lower case; no list of accounts is shown, and a wrong name or password gives the same message */
     const BAD = "Wrong account or password.", name = $("#lgRole").value.trim().toLowerCase(), role = name === "shoreside" ? "shore" : name;
     if (!Object.prototype.hasOwnProperty.call(CONFIG.accounts, role)){ $("#lgPw").value = ""; $("#lgErr").textContent = BAD; return; }
-    try { await S.store.signIn(role, $("#lgPw").value); }
+    try { await S.store.signIn(role, $("#lgPw").value);
+      /* count the sign-in for Admin's Sign-ins window; Admin's own sign-ins and the demo are not counted */
+      if (role !== "admin" && S.store.saveLogin){ const t = Date.now(); S.store.saveLogin({id: "l" + t + uid(), dept: DEPT[role], t, dev: deviceId()}); } }
     catch(e){ const c = e.code || ""; $("#lgPw").value = ""; $("#lgErr").textContent = c.includes("too-many") ? "Too many attempts from this network. Wait a while, or try from another connection." : c.includes("network") ? "Cannot reach the server. Check the connection and try again." : BAD; }
   });
 }
@@ -4069,6 +4110,9 @@ document.addEventListener("click", e => {
     case "deck-edit-off": { const d = repDay(); if (d && S.role === "admin"){ S.store.saveDay({id: d.id, deckEditUntil: 0}); d.deckEditUntil = 0; toast("Deck edits stopped"); render(); } break; }
     case "rep-edit-ev": { const d = repDay(), ev = repEvents(); if (canEditClosed(d) && ev) editEvModal(el.dataset.id, {d, st: compute(d, ev), closed: true}); break; }
     case "hist-back": S.hist = null; S.histEvents = null; render(); break;
+    case "acc-open": S.accOpen = true; window.scrollTo(0, 0); loadAccess(); break;
+    case "acc-reload": loadAccess(); break;
+    case "acc-back": S.accOpen = false; S.acc = null; render(); break;
     case "csv-hist": { const d = S.data.days.find(x => x.id === S.hist); if (d && S.histEvents) csvFor(d, compute(d, S.histEvents)); break; }
   }
 });
