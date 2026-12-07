@@ -327,7 +327,12 @@ tr.k-last td{background:color-mix(in srgb,var(--accent) 16%,transparent);font-we
 .drv{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .drv b{color:var(--ink);font-weight:600}
 .marks{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:600}
-.marks .iss{color:var(--crit)} .marks .nt{color:var(--sea)}
+.marks .iss{color:var(--crit)} .marks .nt{color:var(--sea)} .marks .oos{color:var(--muted)}
+.grow.oosrow{opacity:.72} .grow.oosrow .offc b{color:var(--muted)}
+.status.oos,.tc-oos,.oosl{background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted)}
+.oosl{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:5px}
+.tc-open.tc-oos{background:color-mix(in srgb,var(--muted) 22%,transparent);color:var(--ink)} .tc-i.oos{border-left-color:var(--muted)}
+.oosbox{background:color-mix(in srgb,var(--muted) 12%,transparent);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13.5px;color:var(--ink)}
 .ca{display:flex;flex-direction:column;gap:6px;justify-content:center;padding:8px 10px;border-left:1px solid var(--line)}
 .ca .btn{width:100%}
 .ca .wait{font-size:12.5px;color:var(--muted);text-align:center}
@@ -553,6 +558,7 @@ tr.k-lower td,tr.k-hoist td{background:color-mix(in srgb,var(--accent) 8%,transp
   .grow.off{grid-template-areas:"b o o o" "a a a a"}
   .grow.off .offc{grid-area:o;grid-column:auto;font-size:12.5px;gap:8px}
   .grow.off .offc .boat{width:60px}
+  .grow.oosrow .offc b{font-size:14px;letter-spacing:.03em}
   .tabs{width:100%;order:3;overflow-x:auto;scrollbar-width:none}
   .tabs::-webkit-scrollbar{display:none}
   .tabs a{flex:1 0 auto;text-align:center;padding:5px 6px;font-size:12.5px;letter-spacing:.02em}
@@ -1100,7 +1106,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 52;
+const APP_VERSION = 53;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1312,6 +1318,9 @@ function compute(day, events){
     tripsOut:s("tripsOut"), tripsBack:s("tripsBack"), paxOut:s("paxOut"), paxBack:s("paxBack"), firstLowered, lastHoisted};
 }
 const inService = u => u.active && u.berth !== "FALLS" && !u.paused;
+/* long-term: an open issue marked Out of service keeps the tender off the board until it is back in service; no red badge */
+const isOOS = i => i.status === "open" && !!i.oos;
+const oosOf = name => (S.data.issues || []).find(i => isOOS(i) && i.unitName === name) || null;
 const STATUS = {tech:"Technical issue", pvi:"PVI/PDI incident", emergency:"EMERGENCY"};
 const freeBerths = st => ["FWD","MID"].filter(b => st.pont[b] && !st.occ[b]);
 
@@ -1405,7 +1414,7 @@ function capacity(day, st, now, est){
   const dOut = sum(o30) * 2 * (full(o30) ? 1.25 : 1), dIn = sum(i30) * 2 * (full(i30) ? 1.25 : 1);
   const d15 = Math.max(sum(win("shore",15,0)), sum(win("ship",15,0))) * 4, dPrev = Math.max(sum(win("shore",30,15)), sum(win("ship",30,15))) * 4;
   const demand = Math.max(dOut, dIn), sat = full(o30) || full(i30);
-  const stowedOwn = st.list.filter(u => u.kind === "tender" && !u.active).length;
+  const stowedOwn = st.list.filter(u => u.kind === "tender" && !u.active && !oosOf(u.name)).length;
   const ownSvc = svc.filter(u => u.kind === "tender").length;
   const first = st.trips.length ? st.trips[0].t : null, lastChange = st.changes.length ? Math.max(...st.changes) : 0;
   const remain = est.remain;
@@ -1822,7 +1831,7 @@ function headerHTML(){
     : d.offline ? `<span class="chip off" title="Changes are saved on this device and sync when back online"><span class="dot"></span>Offline${d.pending ? " · pending" : ""}</span>`
     : `<span class="chip livechip"><span class="dot"></span>Live</span>`;
   const tab = (id, label) => `<a href="#${id}" ${S.view === id || (id === "history" && S.view === "reports") ? 'aria-current="page"' : ""}>${label}</a>`;
-  const openIssues = d.issues.filter(i => i.status === "open").length;
+  const openIssues = d.issues.filter(i => i.status === "open" && !i.oos).length;
   const demo = S.demo ? `<div class="demo practice"><div class="wrap"><span class="tag">DEMO</span><span>Practice · nothing here counts</span><button class="exit" data-act="demo-exit">Exit demo</button>
     <span class="drow"><span class="seg" role="group" aria-label="View as">${["deck","hotel","tech","shore"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
     <button class="linkish" data-act="demo-reset">Start over</button></span></div></div>`
@@ -2002,7 +2011,7 @@ function feedbackModal(){
 
 function homeHTML(){
   const days = (S.data.days || []).filter(d => d.status !== "open"), last = days.slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0];
-  const ports = typeof portsAll === "function" ? portsAll() : [], openIss = (S.data.issues || []).filter(i => i.status === "open").length;
+  const ports = typeof portsAll === "function" ? portsAll() : [], openIss = (S.data.issues || []).filter(i => i.status === "open" && !i.oos).length, oosN = (S.data.issues || []).filter(isOOS).map(i => i.unitName).filter((v, k, a) => a.indexOf(v) === k);
   const I = {
     open:`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
     report:`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>`,
@@ -2019,7 +2028,7 @@ function homeHTML(){
       ${last ? tile(`data-act="hist-open" data-id="${last.id}"`, I.report, "Last day report", `${esc(last.port)} · ${fmtDate(last.date)}`) : ""}
       ${tile('data-act="go" data-v="history"', I.hist, "History", days.length ? `${days.length} tender day${days.length > 1 ? "s" : ""}` : "No days yet")}
       ${tile('data-act="go" data-v="ports"', I.port, "Ports", ports.length ? `${ports.length} port${ports.length > 1 ? "s" : ""} on record` : "Added when a day is opened")}
-      ${tile('data-act="go" data-v="issues"', I.tend, "Tenders", openIss ? `${openIss} open issue${openIss > 1 ? "s" : ""}` : "No open issues", openIss ? "warn" : "")}
+      ${tile('data-act="go" data-v="issues"', I.tend, "Tenders", (openIss ? `${openIss} open issue${openIss > 1 ? "s" : ""}` : "No open issues") + (oosN.length ? ` · ${oosN.map(fullName).join(", ")} out of service` : ""), openIss ? "warn" : "")}
     </div></section>`;
 }
 function noDayHTML(){
@@ -2064,13 +2073,14 @@ function boardHTML(){
 
 function rowHTML(u){
   const now = Date.now();
-  const openIs = S.data.issues.filter(i => i.status === "open" && i.unitName === u.name).length;
+  const openIs = S.data.issues.filter(i => i.status === "open" && !i.oos && i.unitName === u.name).length, oos = u.kind === "tender" ? oosOf(u.name) : null;
   const cb = `<button class="cb" data-act="${isAdmin() ? "unit" : "sheet"}" data-u="${u.id}" aria-label="${esc(u.full)} details">
       <span class="bn${u.kind === "shore" && u.name.length > 4 ? " long" : ""}"><span class="nm">${nameHTML(u.name)}</span></span>
       ${u.kind === "shore" ? `<span class="drv">Shoretender</span>` : `<span class="drv"><span class="dl">Driver </span><b>${esc(u.driver || "—")}</b></span>`}
       ${u.flag ? `<span class="flagl f-${u.flag.status}">${u.flag.status === "emergency" ? "■ EMERGENCY" : u.flag.status === "pvi" ? "■ PVI/PDI" : "■ Technical issue"}${u.flag.text ? `<em>${esc(u.flag.text)}</em>` : ""}</span>` : ""}
-      ${openIs || u.note ? `<span class="marks">${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt">✎ note</span>` : ""}</span>` : ""}</button>`;
+      ${openIs || u.note || (oos && u.active) ? `<span class="marks">${oos && u.active ? `<span class="oos">⛔ out of service</span>` : ""}${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt">✎ note</span>` : ""}</span>` : ""}</button>`;
   if (!u.active){
+    if (oos) return `<div class="grow off oosrow">${cb}<div class="offc">${boatSVG(false, "muted", u.num)}<div><b>Out of service</b></div></div><div class="ca"></div></div>`;
     return `<div class="grow off">${cb}<div class="offc"${isAdmin() ? ` role="button" tabindex="0" data-act="${S.edit ? "fixcell" : "unit"}" data-col="ship" data-u="${u.id}" title="Tap to lower"` : ""}>${boatSVG(false, "muted" + (u.kind === "shore" ? " shore" : ""), u.num)}<div><b>Not in service</b><div>${u.hoisted ? "Hoisted " + fmtT(u.hoisted) : u.kind === "tender" ? "Stowed" : "Released"}</div></div></div>
       <div class="ca">${isAdmin() ? `<button class="btn" data-act="activate" data-u="${u.id}">${u.kind === "tender" ? "Lower" : "Return"}</button>` : ""}</div></div>`;
   }
@@ -2155,10 +2165,10 @@ function issuesHTML(){
     <div class="issues">${list.length ? list.map(i => {
       const repeat = all.filter(x => x.unitName === i.unitName && x.category === i.category && x.id !== i.id && x.t < i.t).length;
       return `<div class="issue"><div class="who2">${nameHTML(i.unitName)}</div>
-      <div class="body"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="cat">${esc(i.category)}</span><span class="status ${i.status}">${i.status}</span>${repeat ? `<span class="pill warn">Seen ${repeat}× before on ${esc(fullName(i.unitName))}</span>` : ""}</div>
+      <div class="body"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="cat">${esc(i.category)}</span><span class="status ${isOOS(i) ? "oos" : i.status}">${isOOS(i) ? "out of service" : i.status}</span>${repeat ? `<span class="pill warn">Seen ${repeat}× before on ${esc(fullName(i.unitName))}</span>` : ""}</div>
         <p>${esc(i.text)}</p><span class="when mono">${dLabel(i.t, {day:"2-digit", month:"short", year:"numeric"})} · ${fmtT(i.t)}${i.port ? " · " + esc(i.port) : ""}</span>
         ${i.status === "resolved" && (i.resolution || i.resolvedAt) ? `<div class="res">${i.resolvedAt ? `<span class="mono">${fmtT(i.resolvedAt)}</span> ` : ""}${esc(i.resolution || "Resolved")}</div>` : ""}</div>
-      ${canIssues() ? `<div class="side-acts">${i.status === "open" ? `<button class="btn small" data-act="resolve" data-id="${i.id}">Resolve</button>` : `<button class="btn small" data-act="reopen" data-id="${i.id}">Reopen</button>`}<button class="btn small" data-act="edit-issue" data-id="${i.id}">Edit</button></div>` : ""}</div>`;
+      ${canIssues() ? `<div class="side-acts">${isOOS(i) ? `<button class="btn small" data-act="oos-back" data-id="${i.id}">Back in service</button>` : i.status === "open" ? `<button class="btn small" data-act="resolve" data-id="${i.id}">Resolve</button>` : `<button class="btn small" data-act="reopen" data-id="${i.id}">Reopen</button>`}<button class="btn small" data-act="edit-issue" data-id="${i.id}">Edit</button></div>` : ""}</div>`;
     }).join("") : `<div class="emptystate" style="padding:24px"><p>No issues match this filter.</p></div>`}</div></section>`;
 }
 function storageUse(){ const n = (lsGet("tom.deck.offline.v1") || "").length; return `${(n / 1048576).toFixed(1)} MB of about 5 MB${n > 3.5 * 1048576 ? " · nearly full: save a backup and delete old days" : ""}`; }
@@ -2967,7 +2977,8 @@ const HELP = {
     <ul><li><b>Report issue</b> (Deck, Tech): boat, category, date, time and what happened. Also from the tender’s card on the Board.</li>
     <li><b>Resolve</b>: write what was done; the time is recorded. <b>Reopen</b> if it comes back.</li>
     <li>Filter by boat and status to see one tender’s history. <i>Seen N× before</i> flags a repeat of the same category on that boat.</li>
-    <li>Boats with an open issue show ⚠ on the Board. Hotel can read but not write.</li></ul>`},
+    <li>Boats with an open issue show ⚠ on the Board. Hotel can read but not write.</li>
+    <li><b>Out of service</b> (Deck): tick it on an issue for a long-term defect. The boat shows grey on the Board, without the red alert, until <b>Back in service</b>.</li></ul>`},
   chat:{t:"Chat", b:`<p>Messages between Deck, Hotel and Tech for today’s tender day, live on every device.</p>
     <ul><li>The first time on a device, enter your <b>name and rank</b>. Several people share each login, so every message shows department, name and rank. <b>Change</b> it when someone else uses the device.</li>
     <li><b>Enter</b> sends, <b>Shift+Enter</b> starts a new line.</li><li>A number on the Chat tab counts unread messages; a pop-up shows each new message when you are on another page (<b>Open chat</b> or <b>Later</b>).</li>
@@ -3138,6 +3149,7 @@ function issueModal(existing, unitName){
       <label class="fld"><span>Category</span><select id="mCat">${CATEGORIES.map(c => `<option ${i.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label></div>
       <div class="two"><label class="fld"><span>Date</span><input id="mD" type="date" value="${ymd(t)}"></label><label class="fld"><span>Time (24h)</span>${hmInput("mTi", fmtT(t))}</label></div>
       <label class="fld"><span>Description</span><textarea id="mTx" required placeholder="What happened, and what was done">${esc(i.text || "")}</textarea></label>
+      ${isAdmin() && (!existing || existing.status === "open") ? `<label class="toggles"><label><input type="checkbox" id="mOos" ${i.oos ? "checked" : ""}><span><b>Out of service</b> (long-term): the tender stays off the board, greyed, with no red alert, until <b>Back in service</b></span></label></label>` : ""}
       ${existing && existing.status === "resolved" ? `<label class="fld"><span>Resolution</span><textarea id="mRes">${esc(i.resolution || "")}</textarea></label>` : ""}<div id="mWarn"></div>`,
     onOpen: f => { f.dataset.nofocus = 1; const b = f.querySelector("#mDel"); if (b) b.addEventListener("click", () => {
       if (b.dataset.armed){ S.store.deleteIssue(i.id); closeModal(); toast("Issue deleted"); } else { b.dataset.armed = "1"; b.textContent = "Tap again to delete"; b.classList.add("arm"); } }); },
@@ -3148,6 +3160,7 @@ function issueModal(existing, unitName){
       const rec = {id: i.id || "i" + uid(), unitName: f.querySelector("#mU").value, category: f.querySelector("#mCat").value, text, t: tt,
         status: i.status || "open", port: i.port ?? (day() ? day().port : ""), dayId: i.dayId ?? (day() ? day().id : null)};
       const r = f.querySelector("#mRes"); if (r) rec.resolution = r.value.trim();
+      const oo = f.querySelector("#mOos"); if (oo){ rec.oos = oo.checked && /^T\d+$/.test(rec.unitName); if (rec.oos && !i.oos) rec.oosSince = Date.now(); }
       S.store.saveIssue(rec); toast(existing ? "Issue updated" : `Issue logged on ${fullName(rec.unitName)}`);
     }});
 }
@@ -3165,6 +3178,14 @@ function resolveModal(i){
       const cb = f.querySelector("#mBack"), u = cb && cb.checked ? flaggedUnit(i.unitName) : null;
       if (u){ addEv("status", u.id, {status:"ok", text:""}, ymd(at) === day().date ? at : Date.now(), `${u.full} back to normal`); toast(`Issue resolved · ${u.full} back to normal`); }
       else toast("Issue resolved"); }});
+}
+/* Out of service → Back in service: closes the long-term issue; the tender shows again as Stowed and can be lowered */
+function oosBackModal(i){
+  modal({title:`Back in service · ${fullName(i.unitName)}`, submit:"Back in service",
+    body: `<div class="oosbox">Out of service since <b>${dLabel(i.t, {day:"numeric", month:"short", year:"numeric"})}</b> · ${esc(i.text)}</div><label class="fld"><span>What was done</span><textarea id="mRes" placeholder="e.g. Gearbox replaced, sea trial OK"></textarea></label>
+      <div class="two"><label class="fld"><span>Date</span><input id="mD" type="date" value="${ymd(Date.now())}"></label><label class="fld"><span>Time (24h)</span>${hmInput("mTi", fmtT(Date.now()))}</label></div>`,
+    onSubmit: f => { const at = hmToMs(f.querySelector("#mD").value, normHM(f.querySelector("#mTi").value)) ?? Date.now();
+      S.store.saveIssue({id:i.id, status:"resolved", resolution: f.querySelector("#mRes").value.trim(), resolvedAt: at}); toast(`${fullName(i.unitName)} back in service`); }});
 }
 function csvFor(d, st){
   const rows = [["Date","Port","Time","Unit","Event","Pax","Driver"]];
@@ -3654,10 +3675,10 @@ function tendersHTML(){
   tvLoad();
   if (S.tv.sel) return tenderDetailHTML();
   const cards = TENDERS.map(t => { const id = t.id, name = "T" + t.num, U = tenderUse(id), I = tenderIssues(name), lastI = I.all[0];
-    return `<button class="tcard" data-act="tv-open" data-id="${id}"><div class="tc-h"><b>Tender ${t.num}</b><span>${t.side === "PORT" ? "Port" : "Stbd"} side</span>${I.open.length ? `<em class="tc-open">${I.open.length} open issue${I.open.length > 1 ? "s" : ""}</em>` : ""}</div>
+    return `<button class="tcard" data-act="tv-open" data-id="${id}"><div class="tc-h"><b>Tender ${t.num}</b><span>${t.side === "PORT" ? "Port" : "Stbd"} side</span>${(o => o ? `<em class="tc-open tc-oos">Out of service since ${dLabel(o.t, {day:"numeric", month:"short"})}</em>` : "")(oosOf(name))}${(n => n ? `<em class="tc-open">${n} open issue${n > 1 ? "s" : ""}</em>` : "")(I.open.filter(i => !i.oos).length)}</div>
       <div class="tc-g"><div><span>Running hours</span><b>${hhmm(U.water)}<small>h</small></b></div><div><span>Lowered</span><b>${U.low}×</b></div><div><span>Issues</span><b>${I.inP.length}</b></div></div>
       <div class="tc-f"><span>${U.last ? `Last used ${fmtDate(U.last.d.date).replace(/^\w+, /, "")} · ${esc(U.last.d.port)}` : "Not used yet"}</span><span>Total running ${hhmm(U.waterAll)} h</span></div>
-      ${lastI ? `<div class="tc-i ${lastI.status}"><b>${esc(lastI.category)}</b> · ${esc(lastI.text.length > 80 ? lastI.text.slice(0, 78) + "…" : lastI.text)} <i>${dLabel(lastI.t, {day:"numeric", month:"short"})} · ${lastI.status}</i></div>` : `<div class="tc-i none">No issues reported</div>`}</button>`; }).join("");
+      ${lastI ? `<div class="tc-i ${lastI.oos && lastI.status === "open" ? "oos" : lastI.status}"><b>${esc(lastI.category)}</b> · ${esc(lastI.text.length > 80 ? lastI.text.slice(0, 78) + "…" : lastI.text)} <i>${dLabel(lastI.t, {day:"numeric", month:"short"})} · ${isOOS(lastI) ? "out of service" : lastI.status}</i></div>` : `<div class="tc-i none">No issues reported</div>`}</button>`; }).join("");
   return `<section class="panel"><div class="panel-head"><h2>Tenders</h2><button class="icon-btn hbtn" data-act="help" data-k="tenders" aria-label="Help">?</button>${tvSegHTML()}${canIssues() ? `<button class="btn primary" data-act="new-issue">Report issue</button>` : ""}</div>
     ${tvPeriodHTML()}${S.tvLoading ? `<p class="hint" style="margin:0">Reading the tender days…</p>` : ""}<div class="tcards">${cards}</div></section>`;
 }
@@ -3672,9 +3693,9 @@ function tenderDetailHTML(){
     <div class="pdet"><div class="card"><h3>Use, day by day</h3>
       ${U.inP.length ? `<div class="tablebox"><table><thead><tr><th>Date</th><th>Port</th><th style="text-align:right">Running hours</th><th style="text-align:right">Lowered</th><th></th></tr></thead><tbody>${U.inP.map(x => `<tr><td>${fmtDate(x.d.date)}</td><td>${esc(x.d.port)}</td><td class="num mono">${hhmm(x.f.water)}</td><td class="num">${x.f.low}×</td><td class="ra"><button class="btn small" data-act="port-day" data-id="${x.d.id}">Report</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">Not used in this period.</p>`}</div>
       <div class="card"><h3>Issues</h3>
-      ${I.all.length ? `<div class="til">${I.all.map(i => `<div class="${i.status}"><div class="h"><b>${esc(i.category)}</b><span class="status ${i.status}">${i.status}</span>${rep30(i) > 1 ? `<span class="pill warn">${rep30(i)}× in 30 days</span>` : ""}</div><p>${esc(i.text)}</p>
+      ${I.all.length ? `<div class="til">${I.all.map(i => `<div class="${i.status}"><div class="h"><b>${esc(i.category)}</b><span class="status ${isOOS(i) ? "oos" : i.status}">${isOOS(i) ? "out of service" : i.status}</span>${rep30(i) > 1 ? `<span class="pill warn">${rep30(i)}× in 30 days</span>` : ""}</div><p>${esc(i.text)}</p>
         <span class="when">${dLabel(i.t, {day:"numeric", month:"short", year:"numeric"})} ${fmtT(i.t)}${i.port ? " · " + esc(i.port) : ""}${i.status === "resolved" ? ` · resolved in ${dur(i)}` : ""}</span>${i.resolution ? `<div class="res">${esc(i.resolution)}</div>` : ""}
-        ${canIssues() ? `<div class="row-btns">${i.status === "open" ? `<button class="btn small" data-act="resolve" data-id="${i.id}">Resolve</button>` : `<button class="btn small" data-act="reopen" data-id="${i.id}">Reopen</button>`}<button class="btn small" data-act="edit-issue" data-id="${i.id}">Edit</button></div>` : ""}</div>`).join("")}</div>` : `<p class="hint" style="margin:0">No issues reported for Tender ${t.num}.</p>`}</div></div></section>`;
+        ${canIssues() ? `<div class="row-btns">${isOOS(i) ? `<button class="btn small" data-act="oos-back" data-id="${i.id}">Back in service</button>` : i.status === "open" ? `<button class="btn small" data-act="resolve" data-id="${i.id}">Resolve</button>` : `<button class="btn small" data-act="reopen" data-id="${i.id}">Reopen</button>`}<button class="btn small" data-act="edit-issue" data-id="${i.id}">Edit</button></div>` : ""}</div>`).join("")}</div>` : `<p class="hint" style="margin:0">No issues reported for Tender ${t.num}.</p>`}</div></div></section>`;
 }
 function tvXLSX(){
   const t = TENDERS.find(x => x.id === S.tv.sel); if (!t) return; const name = "T" + t.num, U = tenderUse(t.id), I = tenderIssues(name), [a, b] = tvRange();
@@ -4133,6 +4154,7 @@ document.addEventListener("click", e => {
     case "edit-ev": editEvModal(el.dataset.id); break;
     case "new-issue": issueModal(null, S.issueUnit !== "all" ? S.issueUnit : null); break;
     case "resolve": { const i = S.data.issues.find(x => x.id === el.dataset.id); if (i) resolveModal(i); break; }
+    case "oos-back": { const i = S.data.issues.find(x => x.id === el.dataset.id); if (i) oosBackModal(i); break; }
     case "reopen": S.store.saveIssue({id: el.dataset.id, status:"open", resolvedAt:null}); toast("Issue reopened"); break;
     case "edit-issue": { const i = S.data.issues.find(x => x.id === el.dataset.id); if (i) issueModal(i); break; }
     case "hist-open": S.rep.mode = "day"; S.rep.id = el.dataset.id; S.rep.ev = null; S.rep.unit = "all"; S.rep.kind = "all"; S.rep.q = ""; S.rep.msgs = null; location.hash = "reports"; break;
