@@ -1106,7 +1106,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 53;
+const APP_VERSION = 54;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2639,8 +2639,12 @@ function unitModal(u){
     onSubmit: F ? F.submit : null});
   const go = $("#modal-root .ua-go"); if (go){ const ft = $("#modal-root footer button[type=submit]"); if (ft) ft.remove(); }
 }
-function activateModal(u){
-  const tender = u.kind === "tender";
+function activateModal(u, sure){
+  const tender = u.kind === "tender", oos = tender && !sure ? oosOf(u.name) : null;
+  /* Out of service: ask before lowering; the issue stays open until Back in service */
+  if (oos) return modal({title:`${u.full} is out of service`, submit:"Lower anyway",
+    body:`<div class="oosbox">Out of service since <b>${dLabel(oos.t, {day:"numeric", month:"short", year:"numeric"})}</b> · ${esc(oos.text)}</div><p style="margin:0">Lower it anyway?</p>`,
+    onSubmit: () => { setTimeout(() => activateModal(u, true), 60); }});
   modal({
     title: tender ? `Lower ${u.full}` : `Return ${u.full} to service`, submit: tender ? "Log lowering" : "Return to service",
     body: `<div class="two"><label class="fld"><span>Max load (pax)</span><input id="mCap" type="number" inputmode="numeric" min="1" value="${u.cap ?? (tender ? DEFAULT_CAP : SHORE_CAP)}" required></label>
