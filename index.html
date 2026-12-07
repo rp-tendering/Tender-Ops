@@ -2644,6 +2644,7 @@ function activateModal(u, sure){
   /* Out of service: ask before lowering; the issue stays open until Back in service */
   if (oos) return modal({title:`${u.full} is out of service`, submit:"Lower anyway",
     body:`<div class="oosbox">Out of service since <b>${dLabel(oos.t, {day:"numeric", month:"short", year:"numeric"})}</b> · ${esc(oos.text)}</div><p style="margin:0">Lower it anyway?</p>`,
+    onOpen: f => { f.dataset.nofocus = 1; const o = f.closest(".overlay"); if (o) o.classList.add("center"); },
     onSubmit: () => { setTimeout(() => activateModal(u, true), 60); }});
   modal({
     title: tender ? `Lower ${u.full}` : `Return ${u.full} to service`, submit: tender ? "Log lowering" : "Return to service",
