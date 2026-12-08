@@ -331,6 +331,7 @@ tr.k-last td{background:color-mix(in srgb,var(--accent) 16%,transparent);font-we
 .grow.oosrow{opacity:.72} .grow.oosrow .offc b{color:var(--muted)}
 .status.oos,.tc-oos,.oosl{background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted)}
 .oosl{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:5px}
+.tcard.oos{background:color-mix(in srgb,var(--warn) 13%,var(--surface));border-color:color-mix(in srgb,var(--warn) 45%,var(--line))} .tcard.oos .tc-g>div{background:color-mix(in srgb,var(--warn) 6%,var(--surface))}
 .tc-open.tc-oos{background:color-mix(in srgb,var(--muted) 22%,transparent);color:var(--ink)} .tc-i.oos{border-left-color:var(--muted)}
 .oosbox{background:color-mix(in srgb,var(--muted) 12%,transparent);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13.5px;color:var(--ink)}
 .ca{display:flex;flex-direction:column;gap:6px;justify-content:center;padding:8px 10px;border-left:1px solid var(--line)}
@@ -3680,7 +3681,7 @@ function tendersHTML(){
   tvLoad();
   if (S.tv.sel) return tenderDetailHTML();
   const cards = TENDERS.map(t => { const id = t.id, name = "T" + t.num, U = tenderUse(id), I = tenderIssues(name), lastI = I.all[0];
-    return `<button class="tcard" data-act="tv-open" data-id="${id}"><div class="tc-h"><b>Tender ${t.num}</b><span>${t.side === "PORT" ? "Port" : "Stbd"} side</span>${(o => o ? `<em class="tc-open tc-oos">Out of service since ${dLabel(o.t, {day:"numeric", month:"short"})}</em>` : "")(oosOf(name))}${(n => n ? `<em class="tc-open">${n} open issue${n > 1 ? "s" : ""}</em>` : "")(I.open.filter(i => !i.oos).length)}</div>
+    return `<button class="tcard${oosOf(name) ? " oos" : ""}" data-act="tv-open" data-id="${id}"><div class="tc-h"><b>Tender ${t.num}</b><span>${t.side === "PORT" ? "Port" : "Stbd"} side</span>${(o => o ? `<em class="tc-open tc-oos">Out of service since ${dLabel(o.t, {day:"numeric", month:"short"})}</em>` : "")(oosOf(name))}${(n => n ? `<em class="tc-open">${n} open issue${n > 1 ? "s" : ""}</em>` : "")(I.open.filter(i => !i.oos).length)}</div>
       <div class="tc-g"><div><span>Running hours</span><b>${hhmm(U.water)}<small>h</small></b></div><div><span>Lowered</span><b>${U.low}×</b></div><div><span>Issues</span><b>${I.inP.length}</b></div></div>
       <div class="tc-f"><span>${U.last ? `Last used ${fmtDate(U.last.d.date).replace(/^\w+, /, "")} · ${esc(U.last.d.port)}` : "Not used yet"}</span><span>Total running ${hhmm(U.waterAll)} h</span></div>
       ${lastI ? `<div class="tc-i ${lastI.oos && lastI.status === "open" ? "oos" : lastI.status}"><b>${esc(lastI.category)}</b> · ${esc(lastI.text.length > 80 ? lastI.text.slice(0, 78) + "…" : lastI.text)} <i>${dLabel(lastI.t, {day:"numeric", month:"short"})} · ${isOOS(lastI) ? "out of service" : lastI.status}</i></div>` : `<div class="tc-i none">No issues reported</div>`}</button>`; }).join("");
