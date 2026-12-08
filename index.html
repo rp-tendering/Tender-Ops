@@ -331,6 +331,7 @@ tr.k-last td{background:color-mix(in srgb,var(--accent) 16%,transparent);font-we
 .grow.oosrow{opacity:.72} .grow.oosrow .offc b{color:var(--muted)}
 .status.oos,.tc-oos,.oosl{background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted)}
 .oosl{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:5px}
+.tcard.oos{background:color-mix(in srgb,var(--warn) 13%,var(--surface));border-color:color-mix(in srgb,var(--warn) 45%,var(--line))} .tcard.oos .tc-g>div{background:color-mix(in srgb,var(--warn) 6%,var(--surface))}
 .tc-open.tc-oos{background:color-mix(in srgb,var(--muted) 22%,transparent);color:var(--ink)} .tc-i.oos{border-left-color:var(--muted)}
 .oosbox{background:color-mix(in srgb,var(--muted) 12%,transparent);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13.5px;color:var(--ink)}
 .ca{display:flex;flex-direction:column;gap:6px;justify-content:center;padding:8px 10px;border-left:1px solid var(--line)}
@@ -1106,7 +1107,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 53;
+const APP_VERSION = 54;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2639,8 +2640,13 @@ function unitModal(u){
     onSubmit: F ? F.submit : null});
   const go = $("#modal-root .ua-go"); if (go){ const ft = $("#modal-root footer button[type=submit]"); if (ft) ft.remove(); }
 }
-function activateModal(u){
-  const tender = u.kind === "tender";
+function activateModal(u, sure){
+  const tender = u.kind === "tender", oos = tender && !sure ? oosOf(u.name) : null;
+  /* Out of service: ask before lowering; the issue stays open until Back in service */
+  if (oos) return modal({title:`${u.full} is out of service`, submit:"Lower anyway",
+    body:`<div class="oosbox">Out of service since <b>${dLabel(oos.t, {day:"numeric", month:"short", year:"numeric"})}</b> · ${esc(oos.text)}</div><p style="margin:0">Lower it anyway?</p>`,
+    onOpen: f => { f.dataset.nofocus = 1; const o = f.closest(".overlay"); if (o) o.classList.add("center"); },
+    onSubmit: () => { setTimeout(() => activateModal(u, true), 60); }});
   modal({
     title: tender ? `Lower ${u.full}` : `Return ${u.full} to service`, submit: tender ? "Log lowering" : "Return to service",
     body: `<div class="two"><label class="fld"><span>Max load (pax)</span><input id="mCap" type="number" inputmode="numeric" min="1" value="${u.cap ?? (tender ? DEFAULT_CAP : SHORE_CAP)}" required></label>
@@ -3675,7 +3681,7 @@ function tendersHTML(){
   tvLoad();
   if (S.tv.sel) return tenderDetailHTML();
   const cards = TENDERS.map(t => { const id = t.id, name = "T" + t.num, U = tenderUse(id), I = tenderIssues(name), lastI = I.all[0];
-    return `<button class="tcard" data-act="tv-open" data-id="${id}"><div class="tc-h"><b>Tender ${t.num}</b><span>${t.side === "PORT" ? "Port" : "Stbd"} side</span>${(o => o ? `<em class="tc-open tc-oos">Out of service since ${dLabel(o.t, {day:"numeric", month:"short"})}</em>` : "")(oosOf(name))}${(n => n ? `<em class="tc-open">${n} open issue${n > 1 ? "s" : ""}</em>` : "")(I.open.filter(i => !i.oos).length)}</div>
+    return `<button class="tcard${oosOf(name) ? " oos" : ""}" data-act="tv-open" data-id="${id}"><div class="tc-h"><b>Tender ${t.num}</b><span>${t.side === "PORT" ? "Port" : "Stbd"} side</span>${(o => o ? `<em class="tc-open tc-oos">Out of service since ${dLabel(o.t, {day:"numeric", month:"short"})}</em>` : "")(oosOf(name))}${(n => n ? `<em class="tc-open">${n} open issue${n > 1 ? "s" : ""}</em>` : "")(I.open.filter(i => !i.oos).length)}</div>
       <div class="tc-g"><div><span>Running hours</span><b>${hhmm(U.water)}<small>h</small></b></div><div><span>Lowered</span><b>${U.low}×</b></div><div><span>Issues</span><b>${I.inP.length}</b></div></div>
       <div class="tc-f"><span>${U.last ? `Last used ${fmtDate(U.last.d.date).replace(/^\w+, /, "")} · ${esc(U.last.d.port)}` : "Not used yet"}</span><span>Total running ${hhmm(U.waterAll)} h</span></div>
       ${lastI ? `<div class="tc-i ${lastI.oos && lastI.status === "open" ? "oos" : lastI.status}"><b>${esc(lastI.category)}</b> · ${esc(lastI.text.length > 80 ? lastI.text.slice(0, 78) + "…" : lastI.text)} <i>${dLabel(lastI.t, {day:"numeric", month:"short"})} · ${isOOS(lastI) ? "out of service" : lastI.status}</i></div>` : `<div class="tc-i none">No issues reported</div>`}</button>`; }).join("");
