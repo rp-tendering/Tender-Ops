@@ -343,6 +343,7 @@ tr.k-last td{background:color-mix(in srgb,var(--accent) 16%,transparent);font-we
 .tok .boat{width:136px;max-width:100%;height:auto;flex:0 1 auto;min-width:0}
 .tag{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:5px;white-space:nowrap}
 .tag.berth{background:var(--ink);color:var(--surface)}
+.ua-last{font-size:14px;color:var(--muted);margin:0 0 8px} .ua-last b{color:var(--ink)}
 .tag.sb{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent)}
 .tag.dir{color:var(--sea);font-family:var(--f-display);font-size:13px;letter-spacing:.06em;padding:0}
 .tok .since{font-size:11.5px;color:var(--muted);white-space:nowrap}
@@ -1107,7 +1108,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 54;
+const APP_VERSION = 55;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1247,7 +1248,7 @@ function compute(day, events){
         } else { if (u.tArrShore != null && e.t - u.tArrShore < 90*60000 && !e.fix && e.t - u.tArrShore >= 60000) legs.pier.push((e.t - u.tArrShore)/60000); u.tDepShore = e.t;
           ashore -= pax; u.paxBack += pax; u.tripsBack++; text = e.last ? "LAST TENDER departed → Ship" : "Departed → Ship";
           if (e.last){ lastDep = {unit:u.id, name:u.name, t:e.t, pax, arrived:null}; kind = "last"; } }
-        Object.assign(u, {loc:"transit", berth:null, dir:e.dir, pax, since:e.t, plan:null, paxTbd: !!e.paxTbd, depEv: e.id});
+        Object.assign(u, {loc:"transit", berth:null, dir:e.dir, pax, since:e.t, plan:null, paxTbd: !!e.paxTbd, depEv: e.id, lastOff:null});
         if (e.paxTbd){ text += " · pax to confirm"; pax = "?"; }
         break;
       }
@@ -1256,20 +1257,20 @@ function compute(day, events){
         if (e.at === "shore"){
           if (u.tDepShip != null && e.t - u.tDepShip < 90*60000 && !e.fix && e.t - u.tDepShip >= 60000) legs.tOut.push((e.t - u.tDepShip)/60000); u.tArrShore = e.t;
           pax = u.pax; ashore += u.pax; text = `Alongside Shore · ${u.pax} landed`;
-          Object.assign(u, {loc:"shore", berth:null, dir:null, pax:0, since:e.t});
+          Object.assign(u, {loc:"shore", berth:null, dir:null, pax:0, since:e.t, lastOff:{n:u.pax, t:e.t}});
         } else {
           if (u.tDepShore != null && e.t - u.tDepShore < 90*60000 && !e.fix && e.t - u.tDepShore >= 60000) legs.tIn.push((e.t - u.tDepShore)/60000);
           if (u.tDepShip != null && u.tDepShore != null && u.tDepShore > u.tDepShip && e.t - u.tDepShip < 240*60000 && e.t - u.tDepShip >= 10*60000 && !e.fix) legs.round.push((e.t - u.tDepShip)/60000);
           u.tArrShip = e.t;
           const b = e.berth || "SB"; atBerth(u, b); u.since = e.t; if (b !== "SB") u.plan = null;
           if (b === "SB"){ text = `Stand-by at ship · ${u.pax} waiting on board`; }
-          else { pax = u.pax; text = `Alongside ${berthName(b)} · ${u.pax} back on board`; u.pax = 0;
+          else { pax = u.pax; text = `Alongside ${berthName(b)} · ${u.pax} back on board`; u.lastOff = {n:u.pax, t:e.t}; u.pax = 0;
             if (lastDep && lastDep.unit === u.id && !lastDep.arrived) lastDep.arrived = e.t; }
         }
         break;
       case "berth": {
         const b = e.berth;
-        if (b !== "SB" && u.pax > 0){ pax = u.pax; text = `Alongside ${berthName(b)} · ${u.pax} back on board`; }
+        if (b !== "SB" && u.pax > 0){ pax = u.pax; text = `Alongside ${berthName(b)} · ${u.pax} back on board`; u.lastOff = {n:u.pax, t:e.t}; }
         else text = b === "SB" ? "Moved to stand-by" : `Alongside ${berthName(b)}`;
         atBerth(u, b); u.since = e.t; if (b !== "SB"){ u.plan = null; u.pax = 0; if (lastDep && lastDep.unit === u.id && !lastDep.arrived) lastDep.arrived = e.t; }
         break;
@@ -2575,6 +2576,9 @@ function fixSteps(u, tgt){
   return steps;
 }
 
+/* last arrival of a tender still alongside: how many pax it brought (shown only when tapped) */
+const lastOffTxt = u => u.lastOff && (u.loc === "shore" || (u.loc === "ship" && u.berth !== "SB" && u.berth !== "FALLS")) ? `Arrived ${fmtT(u.lastOff.t)} with <b>${u.lastOff.n}</b> pax${u.loc === "shore" ? " · landed" : " · back on board"}` : "";
+const lastOffLine = u => { const t = lastOffTxt(u); return t ? `<div class="ua-last">${t}</div>` : ""; };
 /* the tender card (Deck): the next action on top, details and other actions below */
 function unitModal(u){
   sheetUnit = u.id;
@@ -2592,7 +2596,7 @@ function unitModal(u){
     top = `<div class="ua-title">Stand-by at the ship${u.pax ? ` · ${u.pax} pax waiting` : ""}</div><div class="ua-row">${fb.length ? fb.map(b => `<button type="button" class="btn sea big" data-m="berth" data-b="${b}">→ ${berthName(b)}</button>`).join("") : `<span class="hint">Both pontoons are occupied</span>`}</div>
       <div class="ua-row">${B("depart-shore", "Depart → Shore from stand-by", "ghost")}${u.pax === 0 && u.kind === "tender" ? B("falls", "To the falls (hoist)", "ghost") : ""}</div>`;
   } else if (u.loc === "ship"){
-    F = departForm(u, "shore"); submit = "Depart → Shore"; title = `${u.full} · Depart → Shore`;
+    F = departForm(u, "shore"); submit = "Depart → Shore"; title = `${u.full} · Depart → Shore`; top = lastOffLine(u);
   } else if (u.loc === "transit" && u.paxTbd && u.dir === "shore"){
     F = confirmPaxForm(u); submit = "Save pax"; title = `${u.full} · Pax to confirm`;
   } else if (u.loc === "transit" && u.dir === "shore"){
@@ -2603,7 +2607,7 @@ function unitModal(u){
   } else if (u.loc === "transit"){
     F = arriveShipForm(u); submit = "Arrived Ship"; title = `${u.full} · Arrived at ship`;
   } else if (u.loc === "shore"){
-    F = departForm(u, "ship"); submit = "Depart → Ship"; title = `${u.full} · Depart → Ship`;
+    F = departForm(u, "ship"); submit = "Depart → Ship"; title = `${u.full} · Depart → Ship`; top = lastOffLine(u);
   }
   const more = [];
   if (u.active){
@@ -3037,7 +3041,7 @@ function infoBody(u, withFix){
       <div class="ti-bar"><i style="width:${pct}%"></i><span class="ti-b" style="left:${pct}%">${boatSVG(false, u.kind === "shore" ? "shore" : "", "")}</span></div>
       <div class="ti-pt r${late ? " late" : ""}"><span>${toShip ? "Due at ship" : "Due ashore"}</span><b class="mono">${fmtT(eta)}</b><small>${etaRel(eta, now)}</small></div></div>`;
   } else if (u.active && u.since){
-    leg = `<div class="ti-one"><span>${u.berth === "FALLS" ? "Left the pontoon at" : st === "sb" ? "On stand-by from" : "Arrived at"}</span><b class="mono">${fmtT(u.since)}</b></div>`;
+    leg = `<div class="ti-one"><span>${u.berth === "FALLS" ? "Left the pontoon at" : st === "sb" ? "On stand-by from" : "Arrived at"}</span><b class="mono">${fmtT(u.since)}</b></div>${lastOffTxt(u) ? `<div class="ua-last">Brought <b>${u.lastOff.n}</b> pax${u.loc === "shore" ? " ashore" : " back on board"}</div>` : ""}`;
   } else if (!u.active && u.hoisted){
     leg = `<div class="ti-one"><span>Out of the water at</span><b class="mono">${fmtT(u.hoisted)}</b></div>`;
   }
