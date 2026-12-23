@@ -204,6 +204,8 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 /* header, every screen: the green dot of "online" already says Live (Offline still shows); Sign out sits behind the department badge */
 .who .sobtn{display:none}
 .waitchip .dot{background:var(--muted)}
+.tday{font-style:normal;color:var(--accent)}
+.hm[aria-invalid]{border-color:var(--crit)}
 .acctbtn{cursor:pointer;font-family:inherit}
 .acctbtn::after{content:"▾";margin-left:4px;font-size:.85em}
 .acctmenu-wrap{position:fixed;inset:0;z-index:60}
@@ -1200,7 +1202,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 59;
+const APP_VERSION = 60;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2478,7 +2480,51 @@ document.addEventListener("keydown", e => { if (e.key === "Escape"){ closeModal(
 
 const normHM = v => { const d = String(v || "").replace(/\D/g, ""); if (d.length < 3 || d.length > 4) return null; const h = +d.slice(0, d.length - 2), m = +d.slice(-2); return h < 24 && m < 60 ? pad(h) + ":" + pad(m) : null; };
 const hmInput = (id, val, extra="") => `<input id="${id}" class="hm mono" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" value="${esc(val)}" ${extra}>`;
-const timeField = (id, ms, label="Time (24h)") => `<label class="fld"><span>${label}</span>${hmInput(id, fmtT(ms ?? Date.now()), `data-init="${fmtT(ms ?? Date.now())}"`)}</label>`;
+/* ---- typed times: which moment does "00:15" mean? ---- */
+const DAY_MS = 864e5, T_AHEAD = 2 * 60000, minOf = t => Math.floor(t / 60000);
+/* the entries that move a boat: for one boat they must stay in order */
+const MOVES = ["shore_add", "activate", "falls", "deactivate", "depart", "arrive", "berth"];
+const movesOf = (events, unit) => (events || []).filter(e => e.unit === unit && MOVES.includes(e.type));
+/* first and last moment a day can hold: until 06:00 of the next morning, or without an end when the ship stays overnight */
+const daySpan = (d, near) => { const own = hmToMs(d.date, "00:00"), from = Math.min(own, hmToMs(ymd(near), "00:00")); return {from, to: d.overnight ? Infinity : own + 30 * 36e5}; };
+/* new entry: the latest such time already passed. null = still to come */
+function placeTime(d, hm, now){
+  const {from, to} = daySpan(d, now); let t = hmToMs(ymd(from), hm);
+  if (t > now + T_AHEAD) return null;
+  while (t + DAY_MS <= now + T_AHEAD && t + DAY_MS < to) t += DAY_MS;
+  /* 00:25 typed at 00:20 is five minutes ahead, not yesterday's */
+  return t + DAY_MS < to && t + DAY_MS > now + T_AHEAD && t + DAY_MS - now < 3 * 36e5 ? null : t;
+}
+/* corrected entry: the same day it was on, or the day before/after when midnight is in between. {t} or {err} */
+function placeEdit(d, e, hm, now, events){
+  const {from, to} = daySpan(d, e.t), same = hmToMs(ymd(e.t), hm);
+  const past = [same, same - DAY_MS, same + DAY_MS].filter(t => t <= now + T_AHEAD);
+  const can = past.filter(t => t === same || (t >= from && t < to));
+  if (!can.length) return {err: "future"};
+  if (!can.includes(same) || Math.abs(same - e.t) > DAY_MS / 2) can.sort((a, b) => Math.abs(a - e.t) - Math.abs(b - e.t));
+  if (!MOVES.includes(e.type)) return {t: can[0]};
+  /* only what this correction would put out of order; an entry already out of order can always be moved */
+  const L = movesOf(events, e.unit).filter(x => x.id !== e.id);
+  const prev = L.filter(x => x.c < e.c && x.t <= e.t).sort((a, b) => b.t - a.t || b.c - a.c)[0], next = L.filter(x => x.c > e.c && x.t >= e.t).sort((a, b) => a.t - b.t || a.c - b.c)[0];
+  for (const t of can) if (!(prev && minOf(t) < minOf(prev.t)) && !(next && minOf(t) > minOf(next.t))) return {t: prev && t < prev.t ? prev.t : t};
+  return prev && minOf(can[0]) < minOf(prev.t) ? {err: "before", e: prev} : {err: "after", e: next};
+}
+let timePlace = null;
+const livePlace = hm => { const d = day(); return d ? placeTime(d, hm, Date.now()) : null; };
+/* the date is written next to the label only when it is not the day's own */
+const dayTag = (t, date) => t != null && date && ymd(t) !== date ? ` · ${dLabel(t, {day:"numeric", month:"short"})}` : "";
+const timeField = (id, ms, label="Time (24h)", place=null, date=(day() || {}).date) => { timePlace = {f: place || livePlace, date};
+  return `<label class="fld"><span>${label}<i class="tday">${dayTag(ms ?? Date.now(), date)}</i></span>${hmInput(id, fmtT(ms ?? Date.now()), `data-init="${fmtT(ms ?? Date.now())}" data-t="${ms ?? ""}"`)}</label>`; };
+function timeErr(el, msg){
+  const box = el.closest(".two") || el.closest("label"), old = el.form.querySelector(".terr"); if (old) old.remove();
+  const w = document.createElement("div"); w.className = "warnbox terr"; w.setAttribute("role", "alert"); w.textContent = msg; box.after(w);
+  el.setAttribute("aria-invalid", "true"); w.scrollIntoView({block:"nearest"});
+}
+const futureMsg = hm => `${hm} is still to come: it is ${fmtT(Date.now())} now. Check the time.`;
+document.addEventListener("input", e => { const el = e.target; if (!el.classList || !el.classList.contains("hm")) return;
+  if (el.getAttribute("aria-invalid")){ el.removeAttribute("aria-invalid"); const w = el.form && el.form.querySelector(".terr"); if (w) w.remove(); }
+  const tag = el.dataset.init && el.parentElement.querySelector(".tday"), hm = normHM(el.value);
+  if (tag && timePlace) tag.textContent = hm ? dayTag(hm === el.dataset.init ? +el.dataset.t || Date.now() : timePlace.f(hm), timePlace.date) : ""; });
 document.addEventListener("focusout", e => { if (e.target.classList && e.target.classList.contains("hm")){ const n = normHM(e.target.value); if (n) e.target.value = n; } });
 /* closed days: Admin edits always; Deck only while Admin has opened a window for that day (deckEditUntil) */
 const deckEditOpen = d => !!(d && d.deckEditUntil && d.deckEditUntil > Date.now());
@@ -2504,6 +2550,11 @@ function deckEditModal(d){
     }});
 }
 /* closed day: Deck/Admin add a key moment nobody logged (All tours back, Open Tender). Marked "added later"; no acknowledge asked */
+/* a time earlier than the day's first entry, when the work went on past midnight, is on the next day */
+function placeMissing(d, evs, hm){
+  const t = hmToMs(d.date, hm), T = evs.map(e => e.t); if (!T.length) return t;
+  return t < Math.min(...T) && t + DAY_MS <= Math.max(...T) + 3 * 36e5 ? t + DAY_MS : t;
+}
 function addMissingModal(d){
   const evs = repEvents() || [], st = compute(d, evs);
   const opt = (v, l, on) => `<button type="button" data-k="${v}" aria-pressed="${v === "toursback"}">${l}${on ? `<small>already at ${fmtT(on)}</small>` : ""}</button>`;
@@ -2517,12 +2568,12 @@ function addMissingModal(d){
       <p class="hint" style="margin:0">Goes into the log as “added later · ${DEPT[S.role]}”. Chart, report and Excel update straight away.</p><div class="err" id="amErr" role="alert"></div>`,
     onOpen: f => f.querySelectorAll("#amK button").forEach(b => b.addEventListener("click", () => { f.querySelectorAll("#amK button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); const w = f.querySelector("#amUw"); if (w) w.hidden = b.dataset.k !== "normal"; })),
     onSubmit: f => {
-      const type = (f.querySelector('#amK [aria-pressed="true"]') || {}).dataset?.k || "toursback", hm = normHM(f.querySelector("#amT").value);
+      const type = (f.querySelector('#amK [aria-pressed="true"]') || {}).dataset?.k || "toursback", hm = normHM(f.querySelector("#amT").value), t = hm ? placeMissing(d, evs, hm) : null;
+      if (hm && t > Date.now() + T_AHEAD){ f.querySelector("#amErr").textContent = futureMsg(hm); return false; }
       if (type === "normal"){
         const u = flagged.find(x => x.id === (f.querySelector("#amU") || {}).value);
         if (!hm){ f.querySelector("#amErr").textContent = "Write the time, e.g. 18:28."; return false; }
         if (!u) return false;
-        const t = hmToMs(d.date, hm);
         if (t < u.flag.since){ f.querySelector("#amErr").textContent = `${u.full} was set to ${STATUS[u.flag.status] || u.flag.status} at ${fmtT(u.flag.since)}: choose a later time.`; return false; }
         const e = {id:"e" + uid(), c:seq(), type:"status", unit:u.id, t, status:"ok", text:"", by: DEPT[S.role], late:true};
         S.store.addEvent(d.id, e);
@@ -2532,18 +2583,24 @@ function addMissingModal(d){
       const already = type === "toursback" ? st.toursBack.on : st.openTender.on;
       if (!hm){ f.querySelector("#amErr").textContent = "Write the time, e.g. 18:28."; return false; }
       if (already){ f.querySelector("#amErr").textContent = `${type === "toursback" ? "All tours back" : "Open Tender"} is already in this day’s log.`; return false; }
-      const e = {id:"e" + uid(), c:seq(), type, unit:null, t: hmToMs(d.date, hm), on:true, by: DEPT[S.role], late:true};
+      const e = {id:"e" + uid(), c:seq(), type, unit:null, t, on:true, by: DEPT[S.role], late:true};
       S.store.addEvent(d.id, e);
       if (!(S.data.currentDay && S.data.currentDay.id === d.id)) S.rep.ev = evs.concat([e]);
       toast(`${type === "toursback" ? "All tours back" : "Open Tender"} ${hm} added`); setTimeout(render, 0);
     }});
 }
-function readTime(form, id, dayDate, fallback){
-  const el = form.querySelector("#" + id); if (!el) return fallback ?? Date.now();
-  const v = normHM(el.value);
-  if (!v || v === el.dataset.init) return fallback ?? Date.now();
-  return hmToMs(dayDate || ymd(Date.now()), v) ?? Date.now();
+/* the time written in a form, or null after telling the person what is wrong with it. unit: the boat this entry moves */
+function readTime(form, id, unit){
+  const now = Date.now(), el = form.querySelector("#" + id); if (!el) return now;
+  const v = normHM(el.value), own = v && v === el.dataset.init;
+  if (!v){ timeErr(el, "Write the time, e.g. 18:28."); return null; }
+  const t = own ? now : placeTime(day(), v, now);
+  if (t == null){ timeErr(el, futureMsg(v)); return null; }
+  const last = unit && movesOf(S.data.events, unit).sort((a, b) => b.t - a.t || b.c - a.c)[0];
+  if (last && (own ? last.t - t > CLOCK_GAP : minOf(t) < minOf(last.t))){ timeErr(el, `${v} is before the last entry of ${fullName(((ST && ST.units[unit]) || {}).name || unit)}: ${moveTxt(last)} at ${fmtT(last.t)}${dayTag(last.t, day().date)}. Check the time, or correct that entry in the Log first.`); return null; }
+  return t;
 }
+const moveTxt = e => { const l = ST && ST.log.find(x => x.e.id === e.id); return l ? l.text.split(" · ")[0] : e.type; };
 const driverList = () => { const ds = (ST ? ST.drivers : []).filter(Boolean).slice(-12);
   return `<datalist id="drvList">${ds.map(d => `<option value="${esc(d)}">`).join("")}</datalist>${ds.length ? `<div class="dchips" aria-label="Drivers today">${ds.map(d => `<button type="button" data-drv="${esc(d)}">${esc(d)}</button>`).join("")}</div>` : ""}`; };
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest(".dchips [data-drv]"); if (!b) return;
@@ -2566,8 +2623,12 @@ function bindChoice(f, id="mBerth"){ const box = f.querySelector("#" + id); if (
 
 /* ---------------- actions ---------------- */
 const day = () => S.data.currentDay;
+/* two devices' clocks can differ by some minutes: a boat's new entry never lands before its last one */
+const CLOCK_GAP = 10 * 60000;
 function addEv(type, unit, extra, t, msg){
-  const e = Object.assign({id:"e" + uid(), c:seq(), type, unit:unit || null, t: t ?? Date.now()}, extra || {});
+  t = t ?? Date.now();
+  if (unit && MOVES.includes(type)) movesOf(S.data.events, unit).forEach(x => { if (x.t >= t && x.t - t <= CLOCK_GAP) t = x.t + 1; });
+  const e = Object.assign({id:"e" + uid(), c:seq(), type, unit:unit || null, t}, extra || {});
   S.store.addEvent(day().id, e);
   if (msg) toast(msg, e.id);
   return e;
@@ -2590,14 +2651,15 @@ function departForm(u, dir){
     const lb = f.querySelector("#mLater"); if (lb) lb.addEventListener("click", () => { f.dataset.later = "1"; f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event("submit", {cancelable:true})); });
   };
   const submit = f => {
-    const lt = !!(f.querySelector("#mLastT") && f.querySelector("#mLastT").checked);
-    if (f.dataset.later === "1"){
-      addEv("depart", u.id, Object.assign({dir, pax: 0, paxTbd: true, driver: f.querySelector("#mDrv") ? f.querySelector("#mDrv").value.trim() : ""}, lt ? {last:true} : {}), readTime(f, "mT", day().date), `${lt ? "LAST TENDER · " : ""}${u.full} departed → ${isShore ? "Shore" : "Ship"} · pax to confirm`);
+    const lt = !!(f.querySelector("#mLastT") && f.querySelector("#mLastT").checked), later = f.dataset.later === "1"; delete f.dataset.later;
+    if (later){
+      const t = readTime(f, "mT", u.id); if (t == null) return false;
+      addEv("depart", u.id, Object.assign({dir, pax: 0, paxTbd: true, driver: f.querySelector("#mDrv") ? f.querySelector("#mDrv").value.trim() : ""}, lt ? {last:true} : {}), t, `${lt ? "LAST TENDER · " : ""}${u.full} departed → ${isShore ? "Shore" : "Ship"} · pax to confirm`);
       return; }
     const v = f.querySelector("#mPax").value;
     if (v === "" || isNaN(+v)){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number of pax (Empty if none), or use Pax later.</div>`; return false; }
-    const p = Math.max(0, Math.round(+v));
-    addEv("depart", u.id, Object.assign({dir, pax: p, driver: f.querySelector("#mDrv") ? f.querySelector("#mDrv").value.trim() : ""}, lt ? {last:true} : {}), readTime(f, "mT", day().date), `${lt ? "LAST TENDER · " : ""}${u.full} departed → ${isShore ? "Shore" : "Ship"} · ${p} pax`);
+    const p = Math.max(0, Math.round(+v)), t = readTime(f, "mT", u.id); if (t == null) return false;
+    addEv("depart", u.id, Object.assign({dir, pax: p, driver: f.querySelector("#mDrv") ? f.querySelector("#mDrv").value.trim() : ""}, lt ? {last:true} : {}), t, `${lt ? "LAST TENDER · " : ""}${u.full} departed → ${isShore ? "Shore" : "Ship"} · ${p} pax`);
   };
   return {html, open, submit};
 }
@@ -2620,13 +2682,13 @@ function arriveShipForm(u){
   if (u.paxTbd){
     const P = confirmPaxForm(u), A = arriveShipForm(Object.assign({}, u, {paxTbd:false}));
     return {html: P.html + A.html.replace(/^<p[^>]*>.*?<\/p>/, ""), open: f => { P.open(f); A.open(f); },
-      submit: f => { const n = P.read(f); if (n == null) return false; P.save(n); const b = f.querySelector("#mBerth").dataset.val;
-        addEv("arrive", u.id, {at:"ship", berth:b}, readTime(f, "mT", day().date), b === "SB" ? `${u.full} on stand-by · ${n} waiting` : `${u.full} alongside ${berthName(b)} · ${n} back on board`); }};
+      submit: f => { const n = P.read(f); if (n == null) return false; const t = readTime(f, "mT", u.id); if (t == null) return false; P.save(n); const b = f.querySelector("#mBerth").dataset.val;
+        addEv("arrive", u.id, {at:"ship", berth:b}, t, b === "SB" ? `${u.full} on stand-by · ${n} waiting` : `${u.full} alongside ${berthName(b)} · ${n} back on board`); }};
   }
   const pl = u.plan ? {b:u.plan} : null;
   const html = `<p style="margin:0;color:var(--muted)">${u.pax} pax on board. They count as back on board when the tender is alongside a pontoon.</p>${berthChoice(ST, pl && freeBerths(ST).includes(pl.b) ? pl.b : null)}${timeField("mT")}`;
-  const submit = f => { const b = f.querySelector("#mBerth").dataset.val;
-    addEv("arrive", u.id, {at:"ship", berth:b}, readTime(f, "mT", day().date), b === "SB" ? `${u.full} on stand-by · ${u.pax} waiting` : `${u.full} alongside ${berthName(b)} · ${u.pax} back on board`); };
+  const submit = f => { const b = f.querySelector("#mBerth").dataset.val, t = readTime(f, "mT", u.id); if (t == null) return false;
+    addEv("arrive", u.id, {at:"ship", berth:b}, t, b === "SB" ? `${u.full} on stand-by · ${u.pax} waiting` : `${u.full} alongside ${berthName(b)} · ${u.pax} back on board`); };
   return {html, open: f => bindChoice(f), submit};
 }
 function arriveShipModal(u){
@@ -2635,7 +2697,7 @@ function arriveShipModal(u){
 }
 function fallsModal(u){
   modal({title:`${u.full} · To the falls`, submit:"Log", body:`<p style="margin:0;color:var(--muted)">The tender leaves the ${u.berth === "SB" ? "stand-by" : "pontoon"} for hoisting. The pontoon is free again; log “Out of water” when it is hoisted.</p>${timeField("mT")}`,
-    onSubmit: f => { addEv("falls", u.id, {}, readTime(f, "mT", day().date), `${u.full} to the falls`); }});
+    onSubmit: f => { const t = readTime(f, "mT", u.id); if (t == null) return false; addEv("falls", u.id, {}, t, `${u.full} to the falls`); }});
 }
 
 /* edit mode: put a tender where it really is, logging the steps that were missed */
@@ -2670,7 +2732,8 @@ function fixModal(u, col){
     },
     onSubmit: f => {
       const tgt = f.querySelector("#mPos").dataset.val, steps = fixSteps(u, tgt); if (!steps.length) return;
-      const t = readTime(f, "mT", day().date), v = f.querySelector("#mPax").value, paxKnown = v !== "" && !isNaN(+v), pax = paxKnown ? Math.max(0, Math.round(+v)) : 0;
+      const t = readTime(f, "mT", u.id); if (t == null) return false;
+      const v = f.querySelector("#mPax").value, paxKnown = v !== "" && !isNaN(+v), pax = paxKnown ? Math.max(0, Math.round(+v)) : 0;
       const lastDep = steps.map(x => x.type).lastIndexOf("depart");
       steps.forEach((x, i) => { const ex = Object.assign({fix:true}, x.extra);
         if (x.type === "depart"){ if (i === lastDep && paxKnown) ex.pax = pax; else { ex.pax = 0; ex.paxTbd = true; } }
@@ -2710,7 +2773,7 @@ function unitModal(u){
   } else if (!u.active){
     top = `<div class="ua-row">${B("activate", u.kind === "tender" ? "Lower " + u.full : "Return to service", "primary big")}</div>`;
   } else if (u.loc === "ship" && u.berth === "FALLS"){
-    F = {html:`<div class="ua-title">Left the pontoon ${fmtT(u.since)} · log when it is out of the water</div>${timeField("mT")}`, submit: f => { addEv("deactivate", u.id, {}, readTime(f, "mT", day().date), `${u.full} out of the water · hoisted`); }};
+    F = {html:`<div class="ua-title">Left the pontoon ${fmtT(u.since)} · log when it is out of the water</div>${timeField("mT")}`, submit: f => { const t = readTime(f, "mT", u.id); if (t == null) return false; addEv("deactivate", u.id, {}, t, `${u.full} out of the water · hoisted`); }};
     submit = "Out of water"; title = `${u.full} · To the falls`;
   } else if (u.loc === "ship" && u.berth === "SB"){
     const fb = freeBerths(ST);
@@ -2781,7 +2844,8 @@ function activateModal(u, sure){
     onSubmit: f => {
       const cap = parseInt(f.querySelector("#mCap").value, 10);
       if (!cap || cap < 1){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Set the max load.</div>`; return false; }
-      addEv("activate", u.id, {cap, driver: f.querySelector("#mDrv") ? f.querySelector("#mDrv").value.trim() : "", berth: "SB"}, readTime(f, "mT", day().date), tender ? `${u.full} lowered · stand-by` : `${u.full} back on service · stand-by`);
+      const t = readTime(f, "mT", u.id); if (t == null) return false;
+      addEv("activate", u.id, {cap, driver: f.querySelector("#mDrv") ? f.querySelector("#mDrv").value.trim() : "", berth: "SB"}, t, tender ? `${u.full} lowered · stand-by` : `${u.full} back on service · stand-by`);
     }
   });
 }
@@ -2800,7 +2864,8 @@ function shoreModal(){
       const name = f.querySelector("#mName").value.trim(), cap = parseInt(f.querySelector("#mCap").value, 10);
       if (!name || !cap){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Name and max load are required.</div>`; return false; }
       if (ST.list.some(u => u.name.toLowerCase() === name.toLowerCase())){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">${esc(name)} is already on the board.</div>`; return false; }
-      addEv("shore_add", "S" + uid(), {name, cap, berth: "SB"}, readTime(f, "mT", day().date), `${name} added`);
+      const t = readTime(f, "mT"); if (t == null) return false;
+      addEv("shore_add", "S" + uid(), {name, cap, berth: "SB"}, t, `${name} added`);
     }
   });
 }
@@ -2836,8 +2901,8 @@ function syncModal(){
       inp.addEventListener("input", upd); upd();
     },
     onSubmit: f => { const v = f.querySelector("#mV").value; if (v === "" || +v < 0){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number.</div>`; return false; }
-      const mode = f.querySelector("#mMode").dataset.val, val = Math.round(+v);
-      addEv("sync", null, mode === "off" ? {mode:"off", value: val} : {value: val}, readTime(f, "mT", day().date), mode === "off" ? `Off ${num(val)} − ${num(onT)} on tenders → Ashore ${num(ashoreFromOff(val, onT))}` : `Ashore synced to ${num(val)}`); }});
+      const mode = f.querySelector("#mMode").dataset.val, val = Math.round(+v), t = readTime(f, "mT"); if (t == null) return false;
+      addEv("sync", null, mode === "off" ? {mode:"off", value: val} : {value: val}, t, mode === "off" ? `Off ${num(val)} − ${num(onT)} on tenders → Ashore ${num(ashoreFromOff(val, onT))}` : `Ashore synced to ${num(val)}`); }});
 }
 /* the last day held before this one (not a plan), for VHF, UHF and run */
 function prevDay(exceptId){ return (S.data.days || []).filter(d => d.id !== exceptId && d.status !== "planned").sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.openedAt || 0) - (a.openedAt || 0))[0] || null; }
@@ -3002,7 +3067,7 @@ function sheetAct(u, m){
   if (m === "fixpax") fixPaxModal(u);
   if (m === "stow") modal({title: u.kind === "tender" ? `Hoist ${u.full}` : `${u.full} · End service`, submit: u.kind === "tender" ? "Log hoisting" : "End service",
     body: `<p style="margin:0;color:var(--muted)">${u.kind === "tender" ? "Logs the hoisting time. The row turns grey: Not in service." : u.loc === "shore" ? "Logs the end of service ashore. The shoretender leaves the board; it can be put back on service later." : "Logs the end of service at the ship. The shoretender leaves the board; it can be put back on service later."}</p>${timeField("mT")}`,
-    onSubmit: f2 => { addEv("deactivate", u.id, u.kind === "shore" && u.loc === "shore" ? {ashore:true} : {}, readTime(f2, "mT", day().date), `${u.full} ${u.kind === "tender" ? "hoisted" : "· end of service"}`); }});
+    onSubmit: f2 => { const t = readTime(f2, "mT", u.id); if (t == null) return false; addEv("deactivate", u.id, u.kind === "shore" && u.loc === "shore" ? {ashore:true} : {}, t, `${u.full} ${u.kind === "tender" ? "hoisted" : "· end of service"}`); }});
   if (m === "falls") fallsModal(u);
 }
 const fsOK = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled || document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
@@ -3236,7 +3301,7 @@ function statusModal(u){
       <label class="fld"><span>Details</span><input id="mStx" value="${esc(u.flag ? u.flag.text : "")}" placeholder="e.g. port engine overheating, returning to ship"></label>
       ${sh ? "" : `<label class="toggles"><label><input type="checkbox" id="mStLog" ${canIssues() ? "checked" : "disabled"}>Also add to the maintenance log (technical issue)</label></label>`}${timeField("mT")}`,
     onOpen: f => { f.dataset.nofocus = 1; bindChoice(f, "mSt"); },
-    onSubmit: f => { const v = f.querySelector("#mSt").dataset.val, tx = f.querySelector("#mStx").value.trim(), t = readTime(f, "mT", day().date);
+    onSubmit: f => { const v = f.querySelector("#mSt").dataset.val, tx = f.querySelector("#mStx").value.trim(), t = readTime(f, "mT"); if (t == null) return false;
       addEv("status", u.id, {status:v, text:tx}, t, v === "ok" ? `${u.full} back to normal` : `${u.full} · ${STATUS[v]}`);
       if (v === "tech" && f.querySelector("#mStLog") && f.querySelector("#mStLog").checked && tx) S.store.saveIssue({id:"i" + uid(), unitName:u.name, category:"Other", text:tx, t, status:"open", port:day().port, dayId:day().id}); }});
 }
@@ -3251,11 +3316,12 @@ function editEvModal(id, ctx){
   const dId = ctx ? ctx.d.id : day().id, st0 = ctx ? ctx.st : ST, closed = !!(ctx && ctx.closed);
   const l = st0.log.find(x => x.e.id === id); if (!l) return;
   const e = l.e;
+  const dd = ctx ? ctx.d : day(), place = hm => placeEdit(dd, e, hm, Date.now(), st0.log.map(x => x.e));
   const hasPax = e.type === "depart", hasDrv = e.type === "depart" || e.type === "activate" || e.type === "driver";
   const hasCap = e.type === "cap" || e.type === "activate" || e.type === "shore_add", hasVal = e.type === "sync";
   modal({title:`Edit · ${fullName(l.unitName)}`, submit:"Save",
     extra: closed && S.role !== "admin" && !CONFIG.standalone ? "" : `<button type="button" class="btn danger" id="mDel" style="margin-right:auto">Delete</button>`,
-    body: `<p style="margin:0;color:var(--muted)">${esc(l.text)}</p>${timeField("mT", e.t)}
+    body: `<p style="margin:0;color:var(--muted)">${esc(l.text)}</p>${timeField("mT", e.t, undefined, hm => place(hm).t ?? null, dd.date)}
       ${hasPax ? `<label class="fld"><span>Pax</span><input id="mPax" type="number" inputmode="numeric" min="0" value="${e.pax ?? 0}"></label>` : ""}
       ${hasVal ? `<label class="fld"><span>Ashore value</span><input id="mVal" type="number" inputmode="numeric" min="0" value="${e.value ?? 0}"></label>` : ""}
       ${hasCap ? `<label class="fld"><span>Max load</span><input id="mCap" type="number" inputmode="numeric" min="1" value="${e.cap ?? ""}"></label>` : ""}
@@ -3265,7 +3331,9 @@ function editEvModal(id, ctx){
       if (b.dataset.armed){ S.store.deleteEvent(dId, e.id); if (closed) closedChanged(ctx.d, ev => ev.filter(x => x.id !== e.id)); closeModal(); toast("Entry deleted"); }
       else { b.dataset.armed = "1"; b.textContent = "Tap again to delete"; b.classList.add("arm"); } }); },
     onSubmit: f => {
-      const p = {t: readTime(f, "mT", ymd(e.t), e.t)};
+      const el = f.querySelector("#mT"), hm = normHM(el.value), at = !hm ? null : hm === el.dataset.init ? {t: e.t} : place(hm);
+      if (!at || at.err){ timeErr(el, !at ? "Write the time, e.g. 18:28." : at.err === "future" ? futureMsg(hm) : `${hm} is ${at.err} ${(st0.log.find(x => x.e.id === at.e.id) || {text: at.e.type}).text.split(" · ")[0]} at ${fmtT(at.e.t)}, the ${at.err === "before" ? "previous" : "next"} entry of ${fullName(l.unitName)}. Check the time, or correct that entry first.`); return false; }
+      const p = {t: at.t};
       if (hasPax) p.pax = Math.max(0, parseInt(f.querySelector("#mPax").value, 10) || 0);
       if (hasVal) p.value = Math.max(0, parseInt(f.querySelector("#mVal").value, 10) || 0);
       if (hasCap){ const c = parseInt(f.querySelector("#mCap").value, 10); if (c) p.cap = c; }
@@ -3274,6 +3342,12 @@ function editEvModal(id, ctx){
       if (closed) p.edBy = DEPT[S.role];
       S.store.updateEvent(dId, e.id, p); if (closed) closedChanged(ctx.d, ev => ev.map(x => x.id === e.id ? Object.assign({}, x, p) : x)); toast("Entry corrected");
     }});
+}
+/* date + time of an issue: not in the future */
+function readDateTime(f){
+  const el = f.querySelector("#mTi"), hm = normHM(el.value), t = hmToMs(f.querySelector("#mD").value, hm) ?? Date.now();
+  if (t > Date.now() + T_AHEAD){ timeErr(el, `${dLabel(t, {day:"numeric", month:"short"})} ${hm} is still to come. Check date and time.`); return null; }
+  return t;
 }
 function issueModal(existing, unitName){
   const i = existing || {};
@@ -3291,7 +3365,7 @@ function issueModal(existing, unitName){
     onSubmit: f => {
       const text = f.querySelector("#mTx").value.trim();
       if (!text){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Add a short description.</div>`; return false; }
-      const tt = hmToMs(f.querySelector("#mD").value, normHM(f.querySelector("#mTi").value)) ?? Date.now();
+      const tt = readDateTime(f); if (tt == null) return false;
       const rec = {id: i.id || "i" + uid(), unitName: f.querySelector("#mU").value, category: f.querySelector("#mCat").value, text, t: tt,
         status: i.status || "open", port: i.port ?? (day() ? day().port : ""), dayId: i.dayId ?? (day() ? day().id : null)};
       const r = f.querySelector("#mRes"); if (r) rec.resolution = r.value.trim();
@@ -3308,7 +3382,7 @@ function resolveModal(i){
   modal({title:`Resolve · ${fullName(i.unitName)}`, submit:"Mark resolved",
     body: `<p style="margin:0">${esc(i.text)}</p><label class="fld"><span>What was done</span><textarea id="mRes" placeholder="e.g. Strainer cleaned, tested OK"></textarea></label>
       <div class="two"><label class="fld"><span>Date</span><input id="mD" type="date" value="${ymd(Date.now())}"></label><label class="fld"><span>Time (24h)</span>${hmInput("mTi", fmtT(Date.now()))}</label></div>${back}`,
-    onSubmit: f => { const at = hmToMs(f.querySelector("#mD").value, normHM(f.querySelector("#mTi").value)) ?? Date.now();
+    onSubmit: f => { const at = readDateTime(f); if (at == null) return false;
       S.store.saveIssue({id:i.id, status:"resolved", resolution: f.querySelector("#mRes").value.trim(), resolvedAt: at});
       const cb = f.querySelector("#mBack"), u = cb && cb.checked ? flaggedUnit(i.unitName) : null;
       if (u){ addEv("status", u.id, {status:"ok", text:""}, ymd(at) === day().date ? at : Date.now(), `${u.full} back to normal`); toast(`Issue resolved · ${u.full} back to normal`); }
@@ -3319,7 +3393,7 @@ function oosBackModal(i){
   modal({title:`Back in service · ${fullName(i.unitName)}`, submit:"Back in service",
     body: `<div class="oosbox">Out of service since <b>${dLabel(i.t, {day:"numeric", month:"short", year:"numeric"})}</b> · ${esc(i.text)}</div><label class="fld"><span>What was done</span><textarea id="mRes" placeholder="e.g. Gearbox replaced, sea trial OK"></textarea></label>
       <div class="two"><label class="fld"><span>Date</span><input id="mD" type="date" value="${ymd(Date.now())}"></label><label class="fld"><span>Time (24h)</span>${hmInput("mTi", fmtT(Date.now()))}</label></div>`,
-    onSubmit: f => { const at = hmToMs(f.querySelector("#mD").value, normHM(f.querySelector("#mTi").value)) ?? Date.now();
+    onSubmit: f => { const at = readDateTime(f); if (at == null) return false;
       S.store.saveIssue({id:i.id, status:"resolved", resolution: f.querySelector("#mRes").value.trim(), resolvedAt: at}); toast(`${fullName(i.unitName)} back in service`); }});
 }
 function csvFor(d, st){
@@ -4258,7 +4332,7 @@ document.addEventListener("click", e => {
     case "op-start": { const d0 = day(), ex = (d0.prepShore || []);
       modal({title:"Start operation", submit:"Start operation",
         body:`<p style="margin:0">Ship at anchor, tender operation starts. Logged as a key moment; the time can be changed.</p>${timeField("mT")}${ex.length ? `<div class="fld"><span>Shoretenders on service now</span><div class="toggles" id="mOpSh">${ex.map((x, i) => `<label><input type="checkbox" data-i="${i}" checked>${esc(x.name)} · max ${x.cap}</label>`).join("")}</div></div><p class="hint" style="margin:0">Untick a boat not there yet; add it later with + Add shoretender.</p>` : ""}`,
-        onSubmit: f => { const t = readTime(f, "mT", d0.date), by = DEPT[S.role];
+        onSubmit: f => { const t = readTime(f, "mT"), by = DEPT[S.role]; if (t == null) return false;
           addEv("opstart", null, {by}, t);
           f.querySelectorAll("#mOpSh input:checked").forEach((c, k) => { const x = ex[+c.dataset.i]; S.store.addEvent(d0.id, {id:"e" + uid(), c:seq(), type:"shore_add", unit:"S" + uid(), name:x.name, cap:x.cap, berth:"SB", t: t + k + 1}); });
           S.store.saveDay({id: d0.id, prep:false, opStartAt:t});
