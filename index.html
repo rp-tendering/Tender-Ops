@@ -987,6 +987,68 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
   .pdet > .card{min-width:0}
   .modal header .icon-btn,.modal .icon-btn[data-close]{height:40px;min-width:40px}
 }
+/* ---------- alignment pass: symbols centred in their boxes, rows on one line ---------- */
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.icon-btn svg,.otx svg,.portbtn svg{display:block;flex:none}
+.fsbtn{width:34px;padding:0}
+.otx{display:inline-flex;align-items:center;justify-content:center;flex:none}
+/* "?" and the keypad digits are drawn a little low by the fonts */
+.capbar .rtq{padding-bottom:1.5px}
+.rpq{padding-bottom:1.5px;flex:none}
+.kp button:not(.kq){padding-bottom:2px}
+.tabs .badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:16px;padding:0 5px 1px;line-height:1;letter-spacing:0;vertical-align:1px}
+.btn > .arw{top:0;margin:0}
+.htile svg{margin-left:-3px}
+.toggles input{flex:none}
+.hseg a{padding-block:8px}
+.composer .btn{min-height:44px}
+td{vertical-align:middle}
+.sumgrid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.dacts{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px 8px;margin-left:auto}
+.rp-head .dacts{gap:8px 10px}
+#mMode{grid-template-columns:1fr 1fr}
+.onlc:has(> :nth-child(4)):not(:has(> :nth-child(5))){grid-template-columns:repeat(4,1fr)}
+.vlist button{grid-template-columns:1.2fr repeat(3,minmax(0,1fr)) 70px}
+.vlist .go{text-align:right;white-space:nowrap}
+/* "?" never over the label; separators between the time boxes on every row */
+.rpq + span{padding-right:22px}
+.rp-times div{border-right:0;box-shadow:1px 0 0 var(--line),0 1px 0 var(--line)}
+.rp-sec h3 .rpq{align-self:center}
+.rp-iss > div > .status{justify-self:start}
+@media (min-width:761px){
+  .grow.head .cb{justify-content:flex-start}
+  .tok .vis + .xtra{grid-row:1 / span 3}
+  .cs .tok .xtra,.ct .tok .xtra,.ch .tok .xtra{align-items:flex-start}
+}
+@container (max-width: 250px){
+  .tok .vis + .xtra{grid-row:auto}
+  .cs .tok .xtra,.ct .tok .xtra,.ch .tok .xtra{align-items:center}
+}
+@media (max-width:760px){
+  /* boats not in service: same columns as the other rows */
+  .board.ro .grow.off{grid-template-columns:62px repeat(3,minmax(0,1fr))}
+  .board.ro .grow.off .offc{grid-column:2 / 5}
+  .tablebox td:first-child:not(.t){min-width:92px}
+  .grow.off .offc b{font-size:15px;letter-spacing:.05em}
+  .flagl .sq{display:none}
+  .drv.shd{white-space:normal;line-height:1.1}
+  .tok .tag{letter-spacing:.03em;padding-inline:5px}
+  /* Open Tender / Tours back go under, the department badge stays in its corner */
+  .who .chip.ot{order:9}
+  .who .fsbtn,.who .themebtn{width:32px}
+  .tabs a{padding-inline:5px;letter-spacing:.01em}
+  .tabs a.fbtab{margin-left:0}
+  .dacts{flex:1 1 100%;gap:6px 4px}
+  .dayline .dacts .btn.small{padding-inline:6px}
+  .rp-head .dacts{flex:0 1 auto;margin-left:0;justify-content:flex-start}
+  .pinwrap.pinned .dayline .dacts > .btn{display:none}
+  .rp-sec h3{flex-wrap:wrap;gap:0 10px}
+  .rp-sec h3 small{order:3;flex-basis:100%}
+  .dayform .dleft .two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .onlc:has(> :nth-child(4)):not(:has(> :nth-child(5))){grid-template-columns:1fr 1fr}
+  .vlist button{grid-template-columns:1.35fr .8fr .8fr 1fr 16px}
+  .vlist .go .gt{display:none}
+}
 </style>
 
 <div id="app"></div>
@@ -1112,7 +1174,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 56;
+const APP_VERSION = 57;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2056,9 +2118,9 @@ function boardHTML(){
   const PP = portOf(day.port, day.portId);
   const dayline = `<section class="dayline"><h1>${esc(day.port || "Tender day")}</h1><button class="portbtn${PP && PP.notes ? " has" : ""}" data-act="port" title="Port data" aria-label="Port data"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></button>
     <span class="sub">${fmtDate(day.date)}</span>
-    <span class="dinfo"><span>Last tender <b class="mono">${esc(day.lastTender || "—")}${plus1(day, "lastTender")}</b>${lastInfo}</span>${day.allAboard ? `<span>All aboard <b class="mono">${esc(day.allAboard)}${plus1(day, "allAboard")}</b></span>` : ""}${day.departure ? `<span>Departure <b class="mono">${esc(day.departure)}${plus1(day, "departure")}</b></span>` : ""}${day.vhf ? `<span class="chn">VHF&nbsp;<b>${esc(day.vhf)}</b></span>` : ""}${day.uhf ? `<span class="chn">UHF&nbsp;<b>${esc(day.uhf)}</b></span>` : ""}${st.toursBack.on ? `<span class="otchip tbchip" title="All tours back${st.toursBack.by ? " · " + esc(st.toursBack.by) : ""}"><i></i>All tours back <b class="mono">${fmtT(st.toursBack.since)}</b>${ackTag(st, st.toursBack)}${canOpenTender() ? `<button class="otx" data-act="tb-off" aria-label="Cancel All tours back" title="Cancel All tours back">✕</button>` : ""}</span>` : ""}${st.openTender.on ? `<span class="otchip" title="Open Tender declared${st.openTender.by ? " by " + esc(st.openTender.by) : ""}"><i></i>Open Tender <b class="mono">${fmtT(st.openTender.since)}</b>${ackTag(st, st.openTender)}${canOpenTender() ? `<button class="otx" data-act="ot-off" aria-label="Cancel Open Tender" title="Cancel Open Tender">✕</button>` : ""}</span>` : ""}</span>
+    <span class="dinfo"><span>Last tender <b class="mono">${esc(day.lastTender || "—")}${plus1(day, "lastTender")}</b>${lastInfo}</span>${day.allAboard ? `<span>All aboard <b class="mono">${esc(day.allAboard)}${plus1(day, "allAboard")}</b></span>` : ""}${day.departure ? `<span>Departure <b class="mono">${esc(day.departure)}${plus1(day, "departure")}</b></span>` : ""}${day.vhf ? `<span class="chn">VHF&nbsp;<b>${esc(day.vhf)}</b></span>` : ""}${day.uhf ? `<span class="chn">UHF&nbsp;<b>${esc(day.uhf)}</b></span>` : ""}${st.toursBack.on ? `<span class="otchip tbchip" title="All tours back${st.toursBack.by ? " · " + esc(st.toursBack.by) : ""}"><i></i>All tours back <b class="mono">${fmtT(st.toursBack.since)}</b>${ackTag(st, st.toursBack)}${canOpenTender() ? `<button class="otx" data-act="tb-off" aria-label="Cancel All tours back" title="Cancel All tours back">${X_SVG(11)}</button>` : ""}</span>` : ""}${st.openTender.on ? `<span class="otchip" title="Open Tender declared${st.openTender.by ? " by " + esc(st.openTender.by) : ""}"><i></i>Open Tender <b class="mono">${fmtT(st.openTender.since)}</b>${ackTag(st, st.openTender)}${canOpenTender() ? `<button class="otx" data-act="ot-off" aria-label="Cancel Open Tender" title="Cancel Open Tender">${X_SVG(11)}</button>` : ""}</span>` : ""}</span>
     ${st.log.length ? `<span class="sub">· Last entry <b class="mono">${fmtT(Math.max(...st.log.map(l => l.e.t)))}</b></span>` : ""}
-    <span class="spacer"></span>${isAdmin() ? `<button class="icon-btn pinbtn editbtn${S.edit ? " on" : ""}" data-act="editmode" aria-pressed="${!!S.edit}" title="${S.edit ? "Edit mode on · tap to finish" : "Edit mode: correct a tender's position by tapping it"}" aria-label="Edit mode">${EDIT_SVG}</button>` : ""}<button class="icon-btn pinbtn animbtn${animOn() ? " on" : ""}" data-act="anim" aria-pressed="${animOn()}" title="${animOn() ? "Animations on · tap to switch off" : "Animations off · tap to switch on"}" aria-label="Animations">${WAVE_SVG}</button><button class="icon-btn pinbtn${pinned() ? " on" : ""}" data-act="pin" aria-pressed="${pinned()}" title="${pinned() ? "Pinned at the top · tap to unpin" : "Pin this area at the top while scrolling"}" aria-label="${pinned() ? "Unpin" : "Pin at the top"}">${PIN_SVG}</button>${canOpenTender() && !st.openTender.on ? `<button class="btn small otbtn" data-act="ot-on">Open Tender…</button>` : ""}${canOpenTender() && !st.toursBack.on ? `<button class="btn small otbtn" data-act="tb-on">All tours back…</button>` : ""}${isAdmin() ? `<button class="btn small" data-act="edit-day">Edit day</button><button class="btn small danger" data-act="close-day">Close day…</button>` : ""}</section>`;
+    <span class="dacts">${isAdmin() ? `<button class="icon-btn pinbtn editbtn${S.edit ? " on" : ""}" data-act="editmode" aria-pressed="${!!S.edit}" title="${S.edit ? "Edit mode on · tap to finish" : "Edit mode: correct a tender's position by tapping it"}" aria-label="Edit mode">${EDIT_SVG}</button>` : ""}<button class="icon-btn pinbtn animbtn${animOn() ? " on" : ""}" data-act="anim" aria-pressed="${animOn()}" title="${animOn() ? "Animations on · tap to switch off" : "Animations off · tap to switch on"}" aria-label="Animations">${WAVE_SVG}</button><button class="icon-btn pinbtn${pinned() ? " on" : ""}" data-act="pin" aria-pressed="${pinned()}" title="${pinned() ? "Pinned at the top · tap to unpin" : "Pin this area at the top while scrolling"}" aria-label="${pinned() ? "Unpin" : "Pin at the top"}">${PIN_SVG}</button>${canOpenTender() && !st.openTender.on ? `<button class="btn small otbtn" data-act="ot-on">Open Tender…</button>` : ""}${canOpenTender() && !st.toursBack.on ? `<button class="btn small otbtn" data-act="tb-on">All tours back…</button>` : ""}${isAdmin() ? `<button class="btn small" data-act="edit-day">Edit day</button><button class="btn small danger" data-act="close-day">Close day…</button>` : ""}</span></section>`;
 
   const tenders = st.list.filter(u => u.kind === "tender"), shores = st.list.filter(u => u.kind === "shore" && u.active);
   const head = `<div class="grow head"><div class="cb"><span class="hl">Boat</span><button class="icon-btn hbtn" data-act="legend" title="How to read the board" aria-label="How to read the board">?</button></div><div class="cs">${SHIP_ICON}Ship</div><div class="ct h-t">${SEA_ICON}In transit</div><div class="ch">${PIER_ICON}Shore</div><div class="ca"></div></div>`;
@@ -2084,8 +2146,8 @@ function rowHTML(u){
   const openIs = S.data.issues.filter(i => i.status === "open" && !i.oos && i.unitName === u.name).length, oos = u.kind === "tender" ? oosOf(u.name) : null;
   const cb = `<button class="cb" data-act="${isAdmin() ? "unit" : "sheet"}" data-u="${u.id}" aria-label="${esc(u.full)} details">
       <span class="bn${u.kind === "shore" && u.name.length > 4 ? " long" : ""}"><span class="nm">${nameHTML(u.name)}</span></span>
-      ${u.kind === "shore" ? `<span class="drv">Shoretender</span>` : `<span class="drv"><span class="dl">Driver </span><b>${esc(u.driver || "—")}</b></span>`}
-      ${u.flag ? `<span class="flagl f-${u.flag.status}">${u.flag.status === "emergency" ? "■ EMERGENCY" : u.flag.status === "pvi" ? "■ PVI/PDI" : "■ Technical issue"}${u.flag.text ? `<em>${esc(u.flag.text)}</em>` : ""}</span>` : ""}
+      ${u.kind === "shore" ? `<span class="drv shd">Shore<wbr>tender</span>` : `<span class="drv"><span class="dl">Driver </span><b>${esc(u.driver || "—")}</b></span>`}
+      ${u.flag ? `<span class="flagl f-${u.flag.status}">${u.flag.status === "emergency" ? `<span><span class="sq">■ </span>EMERGENCY</span>` : u.flag.status === "pvi" ? `<span><span class="sq">■ </span>PVI/PDI</span>` : `<span><span class="sq">■ </span>Technical issue</span>`}${u.flag.text ? `<em>${esc(u.flag.text)}</em>` : ""}</span>` : ""}
       ${openIs || u.note || (oos && u.active) ? `<span class="marks">${oos && u.active ? `<span class="oos">⛔ out of service</span>` : ""}${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt">✎ note</span>` : ""}</span>` : ""}</button>`;
   if (!u.active){
     if (oos) return `<div class="grow off oosrow">${cb}<div class="offc">${boatSVG(false, "muted", u.num)}<div><b>Out of service</b></div></div><div class="ca"></div></div>`;
@@ -2316,8 +2378,9 @@ function bindLogin(){
 }
 
 /* ---------------- theme, toast, wake lock ---------------- */
+const X_SVG = w => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 const SUN = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></svg>`;
-const MOON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>`;
+const MOON = `<svg viewBox="-0.5 0.5 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>`;
 function isDark(){ return lsGet("tb.theme") === "dark"; }
 function themeLabel(){ const t = lsGet("tb.theme") || "auto"; return t === "auto" ? "Auto" : t === "dark" ? "Dark" : "Light"; }
 function applyTheme(){ const dk = isDark(); document.documentElement.setAttribute("data-theme", dk ? "dark" : "light");
@@ -2338,7 +2401,7 @@ let sheetUnit = null;
 function modal({title, body, submit="Save", danger=false, onSubmit, extra="", onOpen}){
   const root = $("#modal-root"); const am = document.getElementById("acctMenu"); if (am) am.remove();
   root.innerHTML = `<div class="overlay" data-close="1"><form class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate>
-    <header><h3>${esc(title)}</h3><button type="button" class="icon-btn" data-close="1" aria-label="Close">✕</button></header>
+    <header><h3>${esc(title)}</h3><button type="button" class="icon-btn" data-close="1" aria-label="Close">${X_SVG(14)}</button></header>
     <div class="mb">${body}</div>
     <footer>${extra}<button type="button" class="btn" data-close="1">${submit ? "Cancel" : "Close"}</button>${submit ? `<button type="submit" class="btn ${danger ? "arm" : "primary"}">${esc(submit)}</button>` : ""}</footer></form></div>`;
   const form = root.querySelector("form");
@@ -2896,10 +2959,10 @@ const FS_ON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" strok
 const FS_OFF = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
 ["fullscreenchange", "webkitfullscreenchange"].forEach(ev => document.addEventListener(ev, () => { if (S.role) render(); }));
 const pinned = () => lsGet("tom.pin") === "1";
-const EDIT_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>`;
+const EDIT_SVG = `<svg viewBox="-0.5 0.5 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>`;
 const animOn = () => lsGet("tom.anim") !== "0";
-const WAVE_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 9c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-1.5 5 0M2 16c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-1.5 5 0"/></svg>`;
-const PIN_SVG = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></svg>`;
+const WAVE_SVG = `<svg viewBox="0 0.5 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 9c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-1.5 5 0M2 16c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-1.5 5 0"/></svg>`;
+const PIN_SVG = `<svg viewBox="0 0.5 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></svg>`;
 function setTopH(){ const t = document.querySelector(".top"); if (t) document.documentElement.style.setProperty("--toph", t.offsetHeight + "px"); }
 addEventListener("resize", setTopH);
 /* arrows: the condensed font draws → and ← low on the line; wrap them so CSS can centre them */
@@ -3321,8 +3384,8 @@ function reportsHTML(){
   if (!S.rep.id || !repDay()) S.rep.id = (S.data.currentDay || days[0]).id;
   const d = repDay(), evs = repEvents();
   if (evs == null){ if (!S.rep.loading){ S.rep.loading = true; repLoad(d.id).finally(() => S.rep.loading = false); } }
-  const head = `<div class="rp-head"><button class="btn" data-act="rep-back">← History</button><h2>Day report</h2>${repModeSeg()}<select class="f" data-act="rep-day" aria-label="Tender day">${days.map(x => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.port)} · ${fmtDate(x.date)}${x.status === "open" ? " · today" : ""}</option>`).join("")}</select><span class="sp"></span>
-    ${isAdmin() && d.status === "closed" && evs ? `<button class="btn" data-act="rep-add">Add missing entry</button>` : ""}${d.status === "closed" && S.role === "admin" && !CONFIG.standalone ? (deckEditOpen(d) ? `<span class="chip deckedit">Deck can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b><button class="otx" data-act="deck-edit-off" aria-label="Stop Deck edits" title="Stop Deck edits">✕</button></span>` : `<button class="btn" data-act="deck-edit">Allow Deck edits…</button>`) : ""}${d.status === "closed" && S.role === "deck" && deckEditOpen(d) ? `<span class="chip deckedit">You can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b></span>` : ""}${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></div>`;
+  const head = `<div class="rp-head"><button class="btn" data-act="rep-back">← History</button><h2>Day report</h2>${repModeSeg()}<select class="f" data-act="rep-day" aria-label="Tender day">${days.map(x => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.port)} · ${fmtDate(x.date)}${x.status === "open" ? " · today" : ""}</option>`).join("")}</select><span class="dacts">
+    ${isAdmin() && d.status === "closed" && evs ? `<button class="btn" data-act="rep-add">Add missing entry</button>` : ""}${d.status === "closed" && S.role === "admin" && !CONFIG.standalone ? (deckEditOpen(d) ? `<span class="chip deckedit">Deck can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b><button class="otx" data-act="deck-edit-off" aria-label="Stop Deck edits" title="Stop Deck edits">${X_SVG(11)}</button></span>` : `<button class="btn" data-act="deck-edit">Allow Deck edits…</button>`) : ""}${d.status === "closed" && S.role === "deck" && deckEditOpen(d) ? `<span class="chip deckedit">You can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b></span>` : ""}${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></span></div>`;
   if (!evs) return `<section class="panel">${head}<p>Loading…</p></section>`;
   const R = reportOf(d, evs), st = R.st;
   const tenderRow = r => `<tr class="${r.u.kind === "shore" ? "shore" : ""}${notUsed(r) ? " unused" : ""}"><td><b>${esc(r.u.full)}</b>${notUsed(r) ? ` <span class="nu">not used</span>` : ""}</td><td class="mono">${fmtT(r.first)}</td><td class="mono">${r.last ? fmtT(r.last) : (r.segs.length ? (r.u.kind === "shore" ? "on service" : "in water") : "—")}</td><td class="mono num">${hhmm(r.water)}${r.relowered ? ` <span class="pill">×${r.segs.length}</span>` : ""}${r.u.kind === "shore" ? `<small class="onsvc">on service</small>` : ""}</td>
@@ -3616,7 +3679,7 @@ function portDetailHTML(){
         <h3>Notes</h3>${P.notes ? `<div class="pm-note">${esc(P.notes)}</div>` : `<p class="hint" style="margin:0">No notes yet.</p>`}</div></div>
     <h3 class="bh">Tender days in ${esc(P.name)}</h3>
     <div class="vlist"><button class="hd" tabindex="-1"><span>Date</span><span>Pax to shore</span><span>Round trip</span><span>Pontoon side</span><span></span></button>${days.map(d => { const f = byId(d.id);
-      return `<button data-act="port-day" data-id="${d.id}"><b>${fmtDate(d.date)}${d.status === "open" ? " · today" : ""}</b><span>${f ? num(f.paxOut) : d.summary ? num(d.summary.paxOut) : "…"}</span><span class="mono">${f ? mins(f.round) : "…"}</span><span>${d.side === "PORT" ? "Port" : d.side === "STBD" ? "Starboard" : "—"}</span><span class="go">Report →</span></button>`; }).join("")}</div></section>`;
+      return `<button data-act="port-day" data-id="${d.id}"><b>${fmtDate(d.date)}${d.status === "open" ? " · today" : ""}</b><span>${f ? num(f.paxOut) : d.summary ? num(d.summary.paxOut) : "…"}</span><span class="mono">${f ? mins(f.round) : "…"}</span><span>${d.side === "PORT" ? "Port" : d.side === "STBD" ? "Starboard" : "—"}</span><span class="go"><span class="gt">Report </span>→</span></button>`; }).join("")}</div></section>`;
 }
 function portEditModal(P){
   const nDays = portDays(P).length;
@@ -3775,7 +3838,7 @@ const m0 = v => v == null ? "—" : Math.round(v) + "′";
 function prKpis(P){ return [["Tender days", String(P.F.length)], ["Pax to shore", num(P.pax)], ["Trips", num(P.trips)], ["Round trip", P.G.round != null ? Math.round(P.G.round) + "<small>min</small>" : "—", legTxt(P.G)], ["Running hours", hhmm(P.water) + "<small>h</small>", "own tenders"], ["Issues", String(P.issues.length), P.incidents ? `${P.incidents} status report${P.incidents > 1 ? "s" : ""}` : ""]]; }
 function periodHTML(){
   const P = periodData(), sgn = n => (n > 0 ? "+" : n < 0 ? "−" : "±") + num(Math.abs(n));
-  const head = `<div class="rp-head"><button class="btn" data-act="rep-back">← History</button><h2>Period report</h2>${repModeSeg()}<span class="sp"></span><button class="btn" data-act="pr-xlsx" ${P.F.length ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="pr-pdf" ${P.F.length ? "" : "disabled"}>Export PDF</button></div>`;
+  const head = `<div class="rp-head"><button class="btn" data-act="rep-back">← History</button><h2>Period report</h2>${repModeSeg()}<span class="dacts"><button class="btn" data-act="pr-xlsx" ${P.F.length ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="pr-pdf" ${P.F.length ? "" : "disabled"}>Export PDF</button></span></div>`;
   return `<section class="panel">${head}${prChips()}
     <div class="rp-sub">${rangeLabel(P.range, P.list)} · ${P.list.length} tender day${P.list.length === 1 ? "" : "s"}${P.ports.length ? " · " + P.ports.map(esc).join(", ") : ""} · times in ship’s time</div>
     ${P.loading ? `<p class="hint" style="margin:0">Reading the tender days…</p>` : ""}
