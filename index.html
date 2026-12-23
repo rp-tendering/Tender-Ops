@@ -783,7 +783,7 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
 .rp-flt .lbl{font-size:12px;color:var(--muted);margin-right:2px}
 .fchip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;cursor:pointer;min-height:32px}
 .fchip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
-.rp-flt input.f{min-width:200px;flex:1 1 200px;max-width:320px}
+.rp-flt input.f{min-width:200px;flex:1 1 200px;max-width:320px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 10px;min-height:38px}
 .rp-count{font-size:13px;color:var(--muted);margin-left:auto}
 .rp-empty{color:var(--muted);padding:6px 0}
 @media (max-width:900px){ .rp-kpis{grid-template-columns:repeat(3,minmax(0,1fr))} .rp-iss > div{grid-template-columns:80px 1fr} .rp-iss > div > :nth-child(3){grid-column:1/-1} }
@@ -1048,6 +1048,31 @@ td{vertical-align:middle}
   .onlc:has(> :nth-child(4)):not(:has(> :nth-child(5))){grid-template-columns:1fr 1fr}
   .vlist button{grid-template-columns:1.35fr .8fr .8fr 1fr 16px}
   .vlist .go .gt{display:none}
+  /* log: each entry on two lines (unit and driver, then the event), so Pax and Edit stay on screen */
+  .logtab,.logtab thead,.logtab tbody{display:block}
+  .logtab tr{display:grid;grid-template-columns:44px auto minmax(0,1fr) 32px;grid-template-areas:"t u d p" "t x x x";column-gap:7px;align-items:center;padding:8px;border-bottom:1px solid var(--line)}
+  .logtab.ed tr{grid-template-columns:44px auto minmax(0,1fr) 32px 48px;grid-template-areas:"t u d p e" "t x x x e"}
+  .logtab tbody tr:last-child{border-bottom:0}
+  .logtab td,.logtab th{padding:0;border:0;min-width:0;background:none}
+  .tablebox .logtab td:first-child{min-width:0}
+  .logtab thead tr{background:var(--surface-2);padding-block:7px;grid-template-areas:"t u d p"}
+  .logtab.ed thead tr{grid-template-areas:"t u d p e"}
+  .logtab th:nth-child(1){grid-area:t} .logtab th:nth-child(2){grid-area:u} .logtab th:nth-child(4){grid-area:p}
+  .logtab th:nth-child(3),.logtab th:nth-child(5),.logtab th:nth-child(6){display:none}
+  .logtab td.t{grid-area:t;align-self:start;line-height:22px} .logtab td.u{grid-area:u;white-space:normal;line-height:22px} .logtab td.num{grid-area:p}
+  .logtab td.ev{grid-area:x;font-size:13px;line-height:1.35}
+  .logtab td.dv{display:contents} .logtab .dn{grid-area:d;color:var(--muted);font-size:13px;line-height:1.2} .logtab .dn:empty{display:none}
+  .logtab td.ra{grid-area:e} .logtab .dv .btn{grid-area:e}
+  .logtab .btn.small{min-height:36px;width:100%;padding-inline:4px}
+  .logtab td[colspan]{grid-column:1 / -1;grid-row:1}
+  .logtab tr[class] td{background:none}
+  .logtab tr.k-sync,.logtab tr.k-pont{background:color-mix(in srgb,var(--sea) 8%,transparent)}
+  .logtab tr.k-lower,.logtab tr.k-hoist{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+  .logtab tr.k-last{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+}
+@media (max-width:350px){
+  .logtab tbody tr{grid-template-areas:"t u u p" "t x x x" "t d d d"}
+  .logtab.ed tbody tr{grid-template-areas:"t u u p e" "t x x x e" "t d d d e"}
 }
 </style>
 
@@ -1174,7 +1199,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 57;
+const APP_VERSION = 58;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2194,8 +2219,8 @@ const sortBtn = (act, newest) => `<button type="button" class="sortbtn" data-act
 function logRows(st, opts){
   const rows = st.log.filter(l => opts.unit === "all" || l.unitName === opts.unit).slice(); if (!logOldFirst()) rows.reverse();
   if (!rows.length) return `<tr><td colspan="6" style="color:var(--muted)">Nothing logged yet.</td></tr>`;
-  return rows.map(l => `<tr class="k-${l.kind}"><td class="t">${fmtT(l.e.t)}</td><td class="u">${esc(fullName(l.unitName))}</td><td>${esc(l.text)}</td>
-    <td class="num">${l.pax != null ? l.pax : ""}</td><td>${esc(l.driver || "")}</td>
+  return rows.map(l => `<tr class="k-${l.kind}"><td class="t">${fmtT(l.e.t)}</td><td class="u">${esc(fullName(l.unitName))}</td><td class="ev">${esc(l.text)}</td>
+    <td class="num">${l.pax != null ? l.pax : ""}</td><td class="dv"><span class="dn">${esc(l.driver || "")}</span></td>
     ${opts.edit ? `<td class="ra"><button class="btn small" data-act="edit-ev" data-id="${l.e.id}">Edit</button></td>` : ""}</tr>`).join("");
 }
 function sumTiles(s){
@@ -2213,7 +2238,7 @@ function logHTML(){
       <div class="filters"><select class="f" id="logUnit" data-act="log-unit" aria-label="Filter by unit"><option value="all">All units</option>${names.map(n => `<option value="${esc(n)}" ${S.logUnit === n ? "selected" : ""}>${esc(fullName(n))}</option>`).join("")}</select>
       ${isAdmin() ? `<button class="btn" data-act="undo-last">Undo last</button><button class="btn danger" data-act="reset-day">Reset board…</button>` : ""}<button class="btn" data-act="rep-today">Day report</button>${isAdmin() ? `<button class="btn danger" data-act="close-day">Close day…</button>` : ""}</div></div>
     <div class="sumgrid">${sumTiles(summaryOf(st))}</div>
-    <div class="tablebox"><table><thead><tr><th>${sortBtn("log-sort", !logOldFirst())}</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th>${isAdmin() ? "<th></th>" : ""}</tr></thead>
+    <div class="tablebox"><table class="logtab${isAdmin() ? " ed" : ""}"><thead><tr><th>${sortBtn("log-sort", !logOldFirst())}</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th>${isAdmin() ? "<th></th>" : ""}</tr></thead>
     <tbody>${logRows(st, {unit:S.logUnit, edit:isAdmin()})}</tbody></table></div></section>`;
 }
 function issueUnits(){
@@ -2338,7 +2363,7 @@ function historyHTML(){
     return `<section class="panel"><div class="panel-head"><button class="btn" data-act="hist-back">← All days</button><h2>${esc(d.port)} · ${fmtDate(d.date)}</h2>
       <span class="status ${d.status === "open" ? "open" : "resolved"}">${d.status === "open" ? "In progress" : "Closed"}</span><button class="btn" data-act="csv-hist">Export CSV</button>${isOwner() ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}</div>
       <div class="sumgrid">${sumTiles(summaryOf(st))}<div><span>Total (ref)</span><b>${num(d.total)}</b></div></div>
-      <div class="tablebox"><table><thead><tr><th>Time</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th></tr></thead><tbody>${logRows(st, {unit:"all", edit:false})}</tbody></table></div>
+      <div class="tablebox"><table class="logtab"><thead><tr><th>Time</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th></tr></thead><tbody>${logRows(st, {unit:"all", edit:false})}</tbody></table></div>
       <h3 class="bh">Chat</h3>${S.histMsgs && S.histMsgs.length ? `<div class="mlist hist">${msgsHTML(S.histMsgs)}</div>` : `<p class="hint" style="margin:0">No chat messages on this day.</p>`}</section>`;
   }
   const days = S.data.days;
@@ -3357,7 +3382,7 @@ function repLogRows(R){
 function repLogBody(R){
   const {all} = repLogRows(R), list = repLogRows(R).list.slice(); if (S.rep.newest) list.reverse();
   const ed = canEditClosed(R.d);
-  return {count: `${list.length} of ${all.length} entries`, rows: list.length ? list.map(l => `<tr class="k-${l.kind}"><td class="t">${fmtT(l.e.t)}</td><td class="u">${esc(fullName(l.unitName))}</td><td>${esc(l.text)}</td><td class="num">${l.pax != null ? l.pax : ""}</td><td>${esc(l.driver || "")}${ed ? ` <button class="btn small" data-act="rep-edit-ev" data-id="${l.e.id}">Edit</button>` : ""}</td></tr>`).join("")
+  return {count: `${list.length} of ${all.length} entries`, rows: list.length ? list.map(l => `<tr class="k-${l.kind}"><td class="t">${fmtT(l.e.t)}</td><td class="u">${esc(fullName(l.unitName))}</td><td class="ev">${esc(l.text)}</td><td class="num">${l.pax != null ? l.pax : ""}</td><td class="dv"><span class="dn">${esc(l.driver || "")}</span>${ed ? ` <button class="btn small" data-act="rep-edit-ev" data-id="${l.e.id}">Edit</button>` : ""}</td></tr>`).join("")
     : `<tr><td colspan="5" style="color:var(--muted)">No entries match these filters.</td></tr>`};
 }
 function timesCells(R){
@@ -3409,7 +3434,7 @@ function reportsHTML(){
       <div class="rp-flt"><span class="lbl">Unit</span>${[["all","All"], ...unitNames.map(n => [n, n])].map(([v, l]) => `<button class="fchip" data-act="rep-unit" data-v="${esc(v)}" aria-pressed="${S.rep.unit === v}">${esc(l)}</button>`).join("")}</div>
       <div class="rp-flt"><span class="lbl">Type</span>${REP_KINDS.map(([v, l]) => `<button class="fchip" data-act="rep-kind" data-v="${v}" aria-pressed="${S.rep.kind === v}">${l}</button>`).join("")}
         <input class="f" id="repQ" type="search" placeholder="Search driver, event, time…" value="${esc(S.rep.q)}" aria-label="Search the log"><span class="rp-count" id="repCount">${L.count}</span></div>
-      <div class="tablebox"><table><thead><tr><th>${sortBtn("rep-sort", !!S.rep.newest)}</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th></tr></thead><tbody id="repRows">${L.rows}</tbody></table></div>
+      <div class="tablebox"><table class="logtab${canEditClosed(R.d) ? " ed" : ""}"><thead><tr><th>${sortBtn("rep-sort", !!S.rep.newest)}</th><th>Unit</th><th>Event</th><th style="text-align:right">Pax</th><th>Driver</th></tr></thead><tbody id="repRows">${L.rows}</tbody></table></div>
       <p class="hint" style="margin:0">Excel has the full log; the PDF can add it. Both use the filters shown here.</p></div>${repChatHTML(d)}</section>`;
 }
 document.addEventListener("input", e => { if (e.target && e.target.id === "repQ"){ S.rep.q = e.target.value; const d = repDay(), ev = repEvents(); if (!d || !ev) return; const L = repLogBody(reportOf(d, ev)); $("#repRows").innerHTML = L.rows; $("#repCount").textContent = L.count; } });
