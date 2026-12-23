@@ -205,7 +205,7 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .who .sobtn{display:none}
 .waitchip .dot{background:var(--muted)}
 .tday{font-style:normal;color:var(--accent)}
-.hm[aria-invalid]{border-color:var(--crit)}
+.modal input[aria-invalid]{border-color:var(--crit)!important}
 .acctbtn{cursor:pointer;font-family:inherit}
 .acctbtn::after{content:"▾";margin-left:4px;font-size:.85em}
 .acctmenu-wrap{position:fixed;inset:0;z-index:60}
@@ -1202,7 +1202,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 60;
+const APP_VERSION = 61;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2515,14 +2515,27 @@ const livePlace = hm => { const d = day(); return d ? placeTime(d, hm, Date.now(
 const dayTag = (t, date) => t != null && date && ymd(t) !== date ? ` · ${dLabel(t, {day:"numeric", month:"short"})}` : "";
 const timeField = (id, ms, label="Time (24h)", place=null, date=(day() || {}).date) => { timePlace = {f: place || livePlace, date};
   return `<label class="fld"><span>${label}<i class="tday">${dayTag(ms ?? Date.now(), date)}</i></span>${hmInput(id, fmtT(ms ?? Date.now()), `data-init="${fmtT(ms ?? Date.now())}" data-t="${ms ?? ""}"`)}</label>`; };
+/* pax: a little above the max load is only a warning (it happens); more than double is a typing mistake and is not saved.
+   The same for a Sync against the total on board. */
+const tooMany = (v, max) => max > 0 && v > 2 * max;
+const paxMsg = (v, max, of = "the max load") => tooMany(v, max) ? `${num(v)} is more than double ${of} of ${num(max)}. Check the number.` : max > 0 && v > max ? `${num(v)} is above ${of} of ${num(max)}.` : "";
+const paxWarn = (v, max, of) => { const m = paxMsg(v, max, of); return m ? `<div class="warnbox">${m}</div>` : ""; };
+function paxOK(f, id, v, max, of){
+  if (!tooMany(v, max)) return true;
+  const el = f.querySelector("#" + id), w = f.querySelector("#mWarn");
+  if (!w) timeErr(el, paxMsg(v, max, of)); else { w.innerHTML = paxWarn(v, max, of); el.setAttribute("aria-invalid", "true"); el.closest("label").scrollIntoView({block:"nearest"}); }
+  return false;
+}
 function timeErr(el, msg){
   const box = el.closest(".two") || el.closest("label"), old = el.form.querySelector(".terr"); if (old) old.remove();
+  el.form.querySelectorAll("[aria-invalid]").forEach(x => x.removeAttribute("aria-invalid"));
   const w = document.createElement("div"); w.className = "warnbox terr"; w.setAttribute("role", "alert"); w.textContent = msg; box.after(w);
-  el.setAttribute("aria-invalid", "true"); w.scrollIntoView({block:"nearest"});
+  el.setAttribute("aria-invalid", "true"); w.scrollIntoView({block:"nearest"}); el.closest("label").scrollIntoView({block:"nearest"});
 }
 const futureMsg = hm => `${hm} is still to come: it is ${fmtT(Date.now())} now. Check the time.`;
-document.addEventListener("input", e => { const el = e.target; if (!el.classList || !el.classList.contains("hm")) return;
+document.addEventListener("input", e => { const el = e.target; if (!el.classList) return;
   if (el.getAttribute("aria-invalid")){ el.removeAttribute("aria-invalid"); const w = el.form && el.form.querySelector(".terr"); if (w) w.remove(); }
+  if (!el.classList.contains("hm")) return;
   const tag = el.dataset.init && el.parentElement.querySelector(".tday"), hm = normHM(el.value);
   if (tag && timePlace) tag.textContent = hm ? dayTag(hm === el.dataset.init ? +el.dataset.t || Date.now() : timePlace.f(hm), timePlace.date) : ""; });
 document.addEventListener("focusout", e => { if (e.target.classList && e.target.classList.contains("hm")){ const n = normHM(e.target.value); if (n) e.target.value = n; } });
@@ -2646,7 +2659,7 @@ function departForm(u, dir){
       <div class="dright">${kpHTML("mPax", {full: u.cap})}<button type="button" class="btn later" id="mLater">Pax later · log the departure now</button></div></div>`;
   const open = f => {
     const upd = () => { const p = Math.max(0, parseInt(f.querySelector("#mPax").value || "0", 10) || 0); f.querySelector("#pv").innerHTML = ringSVG(p, u.cap, 96);
-      f.querySelector("#mWarn").innerHTML = u.cap && p > u.cap ? `<div class="warnbox">${p} is above the max load of ${u.cap}.</div>` : (!isShore && p > st.ashore ? `<div class="warnbox">More than the ${num(st.ashore)} counted ashore. Check the number or Sync.</div>` : ""); };
+      f.querySelector("#mWarn").innerHTML = paxWarn(p, u.cap) || (!isShore && p > st.ashore ? `<div class="warnbox">More than the ${num(st.ashore)} counted ashore. Check the number or Sync.</div>` : ""); };
     f.querySelector("#mPax").addEventListener("input", upd);
     const lb = f.querySelector("#mLater"); if (lb) lb.addEventListener("click", () => { f.dataset.later = "1"; f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event("submit", {cancelable:true})); });
   };
@@ -2658,7 +2671,8 @@ function departForm(u, dir){
       return; }
     const v = f.querySelector("#mPax").value;
     if (v === "" || isNaN(+v)){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number of pax (Empty if none), or use Pax later.</div>`; return false; }
-    const p = Math.max(0, Math.round(+v)), t = readTime(f, "mT", u.id); if (t == null) return false;
+    const p = Math.max(0, Math.round(+v)); if (!paxOK(f, "mPax", p, u.cap)) return false;
+    const t = readTime(f, "mT", u.id); if (t == null) return false;
     addEv("depart", u.id, Object.assign({dir, pax: p, driver: f.querySelector("#mDrv") ? f.querySelector("#mDrv").value.trim() : ""}, lt ? {last:true} : {}), t, `${lt ? "LAST TENDER · " : ""}${u.full} departed → ${isShore ? "Shore" : "Ship"} · ${p} pax`);
   };
   return {html, open, submit};
@@ -2673,8 +2687,8 @@ function confirmPaxForm(u){
         <label class="fld"><span>Pax on board</span>${kpInput("mPax", "")}</label><div id="mWarn"></div></div>
       <div class="dright">${kpHTML("mPax", {full: u.cap})}</div></div>`;
   const open = f => { const inp = f.querySelector("#mPax"); inp.addEventListener("input", () => { const v = inp.value; f.querySelector("#pv").innerHTML = v === "" ? ringQ(u.cap, 96) : ringSVG(Math.max(0, +v || 0), u.cap, 96);
-    f.querySelector("#mWarn").innerHTML = u.cap && +v > u.cap ? `<div class="warnbox">${+v} is above the max load of ${u.cap}.</div>` : ""; }); };
-  const read = f => { const v = f.querySelector("#mPax").value; if (v === "" || isNaN(+v)){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number of pax.</div>`; return null; } return Math.max(0, Math.round(+v)); };
+    f.querySelector("#mWarn").innerHTML = paxWarn(+v, u.cap); }); };
+  const read = f => { const v = f.querySelector("#mPax").value; if (v === "" || isNaN(+v)){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number of pax.</div>`; return null; } const n = Math.max(0, Math.round(+v)); return paxOK(f, "mPax", n, u.cap) ? n : null; };
   const save = (n) => { if (u.depEv) S.store.updateEvent(day().id, u.depEv, {pax: n, paxTbd: false}); };
   return {html, open, read, save, submit: f => { const n = read(f); if (n == null) return false; save(n); toast(`${u.full} · ${n} pax on board`); }};
 }
@@ -2734,6 +2748,7 @@ function fixModal(u, col){
       const tgt = f.querySelector("#mPos").dataset.val, steps = fixSteps(u, tgt); if (!steps.length) return;
       const t = readTime(f, "mT", u.id); if (t == null) return false;
       const v = f.querySelector("#mPax").value, paxKnown = v !== "" && !isNaN(+v), pax = paxKnown ? Math.max(0, Math.round(+v)) : 0;
+      if (steps.some(x => x.type === "depart") && !paxOK(f, "mPax", pax, u.cap)) return false;
       const lastDep = steps.map(x => x.type).lastIndexOf("depart");
       steps.forEach((x, i) => { const ex = Object.assign({fix:true}, x.extra);
         if (x.type === "depart"){ if (i === lastDep && paxKnown) ex.pax = pax; else { ex.pax = 0; ex.paxTbd = true; } }
@@ -2896,12 +2911,13 @@ function syncModal(){
         const res = v == null ? null : off ? ashoreFromOff(v, onT) : v;
         f.querySelector("#mCalc").innerHTML = (off ? `<div><span>Off</span><b>${v == null ? "—" : num(v)}</b></div><div><span>− On tenders</span><b>${num(onT)}</b></div>` : "") +
           `<div><span>= Ashore</span><b style="color:var(--accent)">${res == null ? "—" : num(res)}</b></div><div><span>Tender count now</span><b>${num(ST.ashore)}</b></div>`;
-        f.querySelector("#mWarn").innerHTML = off && v != null && v < onT ? `<div class="warnbox">Lower than the ${num(onT)} pax on tenders. Check the number.</div>` : ""; };
+        f.querySelector("#mWarn").innerHTML = off && v != null && v < onT ? `<div class="warnbox">Lower than the ${num(onT)} pax on tenders. Check the number.</div>` : paxWarn(v || 0, +day().total, "the total on board"); };
       box.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { box.dataset.val = b.dataset.berth; box.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); upd(); }));
       inp.addEventListener("input", upd); upd();
     },
     onSubmit: f => { const v = f.querySelector("#mV").value; if (v === "" || +v < 0){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number.</div>`; return false; }
-      const mode = f.querySelector("#mMode").dataset.val, val = Math.round(+v), t = readTime(f, "mT"); if (t == null) return false;
+      const mode = f.querySelector("#mMode").dataset.val, val = Math.round(+v); if (!paxOK(f, "mV", val, +day().total, "the total on board")) return false;
+      const t = readTime(f, "mT"); if (t == null) return false;
       addEv("sync", null, mode === "off" ? {mode:"off", value: val} : {value: val}, t, mode === "off" ? `Off ${num(val)} − ${num(onT)} on tenders → Ashore ${num(ashoreFromOff(val, onT))}` : `Ashore synced to ${num(val)}`); }});
 }
 /* the last day held before this one (not a plan), for VHF, UHF and run */
@@ -3288,10 +3304,10 @@ function fixPaxModal(u){
       <div class="paxprev" id="pv">${ringSVG(e.pax || 0, u.cap, 96)}</div>
       <label class="fld"><span>Correct pax</span>${kpInput("mPax", e.pax ?? 0)}</label><div id="mWarn"></div>${kpHTML("mPax", {full: u.cap})}`,
     onOpen: f => { const inp = f.querySelector("#mPax"), upd = () => { const v = Math.max(0, parseInt(inp.value || "0", 10) || 0); f.querySelector("#pv").innerHTML = ringSVG(v, u.cap, 96);
-        f.querySelector("#mWarn").innerHTML = u.cap && v > u.cap ? `<div class="warnbox">${v} is above the max load of ${u.cap}.</div>` : ""; };
+        f.querySelector("#mWarn").innerHTML = paxWarn(v, u.cap); };
       inp.addEventListener("input", upd); },
     onSubmit: f => { const v = f.querySelector("#mPax").value; if (v === "" || isNaN(+v)){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number of pax.</div>`; return false; }
-      const n = Math.max(0, Math.round(+v)); if (n !== (e.pax ?? 0)){ S.store.updateEvent(day().id, e.id, {pax: n}); toast(`${u.full} · pax corrected ${e.pax ?? 0} → ${n}`); } }});
+      const n = Math.max(0, Math.round(+v)); if (!paxOK(f, "mPax", n, u.cap)) return false; if (n !== (e.pax ?? 0)){ S.store.updateEvent(day().id, e.id, {pax: n}); toast(`${u.full} · pax corrected ${e.pax ?? 0} → ${n}`); } }});
 }
 function statusModal(u){
   const cur = u.flag ? u.flag.status : "ok", sh = u.kind === "shore";
@@ -3334,8 +3350,8 @@ function editEvModal(id, ctx){
       const el = f.querySelector("#mT"), hm = normHM(el.value), at = !hm ? null : hm === el.dataset.init ? {t: e.t} : place(hm);
       if (!at || at.err){ timeErr(el, !at ? "Write the time, e.g. 18:28." : at.err === "future" ? futureMsg(hm) : `${hm} is ${at.err} ${(st0.log.find(x => x.e.id === at.e.id) || {text: at.e.type}).text.split(" · ")[0]} at ${fmtT(at.e.t)}, the ${at.err === "before" ? "previous" : "next"} entry of ${fullName(l.unitName)}. Check the time, or correct that entry first.`); return false; }
       const p = {t: at.t};
-      if (hasPax) p.pax = Math.max(0, parseInt(f.querySelector("#mPax").value, 10) || 0);
-      if (hasVal) p.value = Math.max(0, parseInt(f.querySelector("#mVal").value, 10) || 0);
+      if (hasPax){ p.pax = Math.max(0, parseInt(f.querySelector("#mPax").value, 10) || 0); if (p.pax !== e.pax && !paxOK(f, "mPax", p.pax, (st0.units[e.unit] || {}).cap)) return false; }
+      if (hasVal){ p.value = Math.max(0, parseInt(f.querySelector("#mVal").value, 10) || 0); if (p.value !== e.value && !paxOK(f, "mVal", p.value, +dd.total, "the total on board")) return false; }
       if (hasCap){ const c = parseInt(f.querySelector("#mCap").value, 10); if (c) p.cap = c; }
       if (hasDrv) p.driver = f.querySelector("#mDrv").value.trim();
       if (closed && !canEditClosed(ctx.d)){ toast("The edit time for Deck has ended"); return; }
