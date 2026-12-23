@@ -202,7 +202,8 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .lgfoot{font-size:12.5px;color:var(--muted);text-align:center;line-height:1.5}
 .acct{display:inline-flex;align-items:center;gap:6px}
 /* header, every screen: the green dot of "online" already says Live (Offline still shows); Sign out sits behind the department badge */
-.who .livechip,.who .sobtn{display:none}
+.who .sobtn{display:none}
+.waitchip .dot{background:var(--muted)}
 .acctbtn{cursor:pointer;font-family:inherit}
 .acctbtn::after{content:"▾";margin-left:4px;font-size:.85em}
 .acctmenu-wrap{position:fixed;inset:0;z-index:60}
@@ -1199,7 +1200,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 58;
+const APP_VERSION = 59;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1671,18 +1672,43 @@ async function createFirebaseStore(){
   const auth = firebase.auth();
   let days = [], events = [], issues = [], messages = [], feedback = [], presence = [], ports = [], portsOK = true, curId = null, unsubEv = null, unsubs = [], offline = !navigator.onLine, pending = false;
   const listeners = [];
-  const emit = () => { const currentDay = days.find(d => d.status === "open") || null; const s = {days, currentDay, ports, portsOK, events: currentDay && currentDay.id === curId ? events : [], issues, messages, feedback, presence, offline, pending}; listeners.forEach(f => f(s)); };
+  /* is this device really receiving data? Wi-Fi can be on with no internet behind it, so the browser's own flag is not enough:
+     "cached" = the server is not confirming the data; "ackLate" = the last "I am here" signal got no answer within 15 seconds */
+  const LOST_MS = 10000, ACK_MS = 15000; let on = false, cached = true, cachedAt = Date.now(), everOK = false, ackLate = 0, lostT = null, offSince = null;
+  function connCheck(){
+    const was = [offline, everOK].join(), now = Date.now();
+    const lost = !navigator.onLine || (on && (!!ackLate || (cached && now - cachedAt >= LOST_MS)));
+    if (on && !cached && !lost) everOK = true;
+    if (lost && !offline) offSince = on && ackLate ? ackLate : on && cached ? cachedAt : now;
+    offline = lost; clearTimeout(lostT); if (on && cached && !lost) lostT = setTimeout(connCheck, LOST_MS + 50 - (now - cachedAt));
+    if (was !== [offline, everOK].join()) emit();
+  }
+  function setCached(c){ if (c && !cached) cachedAt = Date.now(); cached = c; if (!c) ackLate = 0; connCheck(); }
+  /* the "I am here" signal: no answer from the server within 15 seconds = no line. A timer that fires late means the device was asleep: wait again */
+  function signal(p){
+    const t0 = Date.now(); let t, at = t0; const arm = () => { at = Date.now(); t = setTimeout(() => { if (Date.now() - at > ACK_MS + 5000) return arm(); ackLate = t0; connCheck(); }, ACK_MS); }, end = () => { clearTimeout(t); ackLate = 0; connCheck(); };
+    arm(); p.then(end, end);
+  }
+  /* the browser says the network is back: stay Offline until the server itself has answered (one read) */
+  function probe(){
+    if (!on || !ackLate || !navigator.onLine) return;
+    fs.collection("days").limit(1).get({source:"server"}).then(() => { ackLate = 0; connCheck(); }, () => { clearTimeout(probe.t); probe.t = setTimeout(probe, 5000); });
+  }
+  const emit = () => { const currentDay = days.find(d => d.status === "open") || null; const s = {linked: on && everOK && !offline, offSince, neverOK: !everOK, days, currentDay, ports, portsOK, events: currentDay && currentDay.id === curId ? events : [], issues, messages, feedback, presence, offline, pending}; listeners.forEach(f => f(s)); };
   const fail = err => { console.error(err); toast(err.code === "permission-denied" ? "Access denied by the server" : "Sync error: " + (err.message || err)); };
   const dayRef = id => fs.collection("days").doc(id);
   function watchEvents(id){
     if (unsubEv) unsubEv(); unsubEv = null; events = []; curId = id;
     if (!id) return;
     unsubEv = dayRef(id).collection("events").onSnapshot({includeMetadataChanges:true}, s => {
-      events = s.docs.map(d => d.data()); pending = s.metadata.hasPendingWrites; offline = s.metadata.fromCache && !navigator.onLine; emit();
+      events = s.docs.map(d => d.data()); pending = s.metadata.hasPendingWrites; emit();
     }, fail);
   }
-  function start(){
-    unsubs.push(fs.collection("days").orderBy("date","desc").limit(150).onSnapshot(s => {
+  /* who is online: only Admin receives it. On every device it would cost one read per device per signal */
+  function start(admin){
+    let first = true; on = true; cached = true; cachedAt = Date.now(); everOK = false; ackLate = 0; connCheck();
+    unsubs.push(fs.collection("days").orderBy("date","desc").limit(150).onSnapshot({includeMetadataChanges:true}, s => {
+      setCached(s.metadata.fromCache); if (!first && !s.docChanges().length) return; first = false;
       days = s.docs.map(d => d.data());
       const cur = days.find(d => d.status === "open"); const id = cur ? cur.id : null;
       if (id !== curId) watchEvents(id);
@@ -1690,17 +1716,17 @@ async function createFirebaseStore(){
     }, fail));
     unsubs.push(fs.collection("issues").orderBy("t","desc").limit(1000).onSnapshot(s => { issues = s.docs.map(d => d.data()); emit(); }, fail));
     unsubs.push(fs.collection("ports").onSnapshot(s => { ports = s.docs.map(d => d.data()); portsOK = true; emit(); }, () => { portsOK = false; emit(); }));
-    unsubs.push(fs.collection("presence").onSnapshot(s => { presence = s.docs.map(d => d.data()); emit(); }, () => {}));
+    if (admin) unsubs.push(fs.collection("presence").onSnapshot(s => { presence = s.docs.map(d => d.data()); emit(); }, () => {}));
     unsubs.push(fs.collection("feedback").orderBy("t","desc").limit(300).onSnapshot(s => { feedback = s.docs.map(d => d.data()); emit(); }, () => { feedback = []; emit(); }));
     unsubs.push(fs.collection("messages").orderBy("t","desc").limit(300).onSnapshot(s => { messages = s.docs.map(d => d.data()).reverse(); emit(); }, fail));
   }
-  function stop(){ unsubs.forEach(u => u()); unsubs = []; if (unsubEv) unsubEv(); unsubEv = null; curId = null; days = []; events = []; issues = []; messages = []; feedback = []; presence = []; }
-  addEventListener("online", () => { offline = false; emit(); });
-  addEventListener("offline", () => { offline = true; emit(); });
+  function stop(){ unsubs.forEach(u => u()); unsubs = []; if (unsubEv) unsubEv(); unsubEv = null; on = false; clearTimeout(lostT); curId = null; days = []; events = []; issues = []; messages = []; feedback = []; presence = []; }
+  addEventListener("online", () => { connCheck(); probe(); });
+  addEventListener("offline", () => { connCheck(); if (on && !ackLate) ackLate = Date.now(); });
   const w = p => { p.catch(fail); return Promise.resolve(); };
   return {
     mode:"live",
-    onAuth(cb){ auth.onAuthStateChanged(u => { stop(); if (u) start(); cb(u); }); },
+    onAuth(cb){ auth.onAuthStateChanged(u => { stop(); if (u) start(u.email === CONFIG.accounts.admin); cb(u); }); },
     signIn: (role, pw) => auth.signInWithEmailAndPassword(CONFIG.accounts[role], pw),
     signOut: () => auth.signOut(),
     onChange(f){ listeners.push(f); },
@@ -1715,7 +1741,7 @@ async function createFirebaseStore(){
     saveMessage: m => w(fs.collection("messages").doc(m.id).set(clean(m))),
     deleteMessages: async ids => { for (let i = 0; i < ids.length; i += 400){ const b = fs.batch(); ids.slice(i, i + 400).forEach(id => b.delete(fs.collection("messages").doc(id))); await b.commit().catch(fail); } },
     getMessages: async dayId => (await fs.collection("messages").where("dayId", "==", dayId).get()).docs.map(d => d.data()).sort((a,b) => a.t - b.t),
-    savePresence: x => { fs.collection("presence").doc(x.id).set(clean(x)).catch(() => {}); },
+    savePresence: x => { signal(fs.collection("presence").doc(x.id).set(clean(x))); },
     /* sign-ins: each department's sign-in is written once; only Admin reads them (Admin's own are never written) */
     saveLogin: x => { fs.collection("logins").doc(x.id).set(clean(x)).catch(() => {}); },
     getLogins: async since => (await fs.collection("logins").where("t", ">=", since).get()).docs.map(d => d.data()),
@@ -1888,7 +1914,7 @@ function setData(d){
   const ms = (d.messages || []); const max = ms.length ? ms[ms.length - 1].t : 0;
   if (prevMax != null && S.view !== "chat"){ const dayId = d.currentDay && d.currentDay.id, fresh = Date.now() - 2 * 60000; const nw = dayId ? ms.filter(m => m.t > prevMax && m.t > fresh && m.t > BOOT_T && m.dayId === dayId && m.dev !== me) : []; if (nw.length){ S.chatNew = nw[nw.length - 1]; } }
   S.msgMax = max;
-  if (d.offline && !S.data.offline) S.offlineSince = Date.now(); if (!d.offline) S.offlineSince = null;
+  if (d.offline && !S.data.offline) S.offlineSince = d.offSince || Date.now(); if (!d.offline) S.offlineSince = null;
   d.planned = (d.days || []).filter(x => x.status === "planned").sort((a, b) => (a.date || "").localeCompare(b.date || "")); d.days = (d.days || []).filter(x => x.status !== "planned"); S.data = d; pickTZ();
   /* a day opened before this version has no ship's time yet: Deck's device stores its own */
   /* only a device where ship's time was chosen by hand (the bridge) does it, never an office ashore on its own clock */
@@ -1923,7 +1949,8 @@ function headerHTML(){
   const d = S.data;
   const conn = S.demo ? "" : CONFIG.standalone ? `<span class="chip" title="Works without internet · data is stored on this device"><span class="dot"></span>Offline · this device</span>` : S.store.mode === "demo" ? `<span class="chip"><span class="dot"></span>This device</span>`
     : d.offline ? `<span class="chip off" title="Changes are saved on this device and sync when back online"><span class="dot"></span>Offline${d.pending ? " · pending" : ""}</span>`
-    : `<span class="chip livechip"><span class="dot"></span>Live</span>`;
+    : !d.linked ? `<span class="chip waitchip"><span class="dot"></span>Connecting…</span>`
+    : S.role === "admin" ? "" : `<span class="chip okchip" title="This device is receiving live data"><span class="dot"></span>Online</span>`;
   const tab = (id, label) => `<a href="#${id}" ${S.view === id || (id === "history" && S.view === "reports") ? 'aria-current="page"' : ""}>${label}</a>`;
   const openIssues = d.issues.filter(i => i.status === "open" && !i.oos).length;
   const demo = S.demo ? `<div class="demo practice"><div class="wrap"><span class="tag">DEMO</span><span>Practice · nothing here counts</span><button class="exit" data-act="demo-exit">Exit demo</button>
@@ -1935,12 +1962,12 @@ function headerHTML(){
   return `<header class="top"><div class="wrap">
     <div class="brand">${boatSVG(false)}<div><b>Tendering Operations</b><span>${esc(CONFIG.shipName)} · <i class="credit">made by Erio</i>${S.role === "admin" ? ` · <b class="ver mono">v${APP_VERSION}</b>` : ""}</span></div></div>
     <nav class="tabs">${tab("board", d.currentDay ? "Board" : "Home")}${d.currentDay ? tab("log","Log") : ""}${tab("issues","Tenders" + (openIssues ? ` <i class="badge warnb">${openIssues}</i>` : ""))}${CONFIG.standalone || !d.currentDay ? "" : tab("chat","Chat" + (unreadCount() ? ` <i class="badge">${unreadCount()}</i>` : ""))}${tab("history","History")}${tab("ports","Ports")}${CONFIG.standalone ? "" : tab("feedback","Feedback").replace("<a ", '<a class="fbtab" ')}</nav>
-    <div class="who">${conn}${CONFIG.standalone || S.demo ? "" : `<button class="chip onlbtn" data-act="online" title="Who is online"><span class="dot"></span>${Math.max(1, onlineList().length)} online</button>`}${S.data.currentDay && ST && ST.openTender.on && S.view !== "board" ? `<span class="chip ot">Open Tender</span>` : ""}${S.data.currentDay && ST && ST.toursBack.on && S.view !== "board" ? `<span class="chip ot">Tours back</span>` : ""}
+    <div class="who">${conn}${CONFIG.standalone || S.demo || S.role !== "admin" || !d.linked ? "" : `<button class="chip onlbtn" data-act="online" title="Who is online"><span class="dot"></span>${onlineList().length} online</button>`}${S.data.currentDay && ST && ST.openTender.on && S.view !== "board" ? `<span class="chip ot">Open Tender</span>` : ""}${S.data.currentDay && ST && ST.toursBack.on && S.view !== "board" ? `<span class="chip ot">Tours back</span>` : ""}
       <button class="chip tzbtn" data-act="tz" title="${dayTZ() ? "Ship's time for this tender day" : "Time shown in the app"} · tap for details"><b class="mono">${fmtT(Date.now())}</b> ${tzLabel(TZ ?? devOff())}${dayTZ() ? " · ship" : ""}</button>
       ${fsOK() ? `<button class="icon-btn fsbtn" data-act="fs" title="${fsOn() ? "Exit full screen" : "Full screen"}" aria-label="${fsOn() ? "Exit full screen" : "Full screen"}">${fsOn() ? FS_OFF : FS_ON}</button>` : ""}
       <button class="icon-btn themebtn" data-act="theme" title="${isDark() ? "Switch to light" : "Switch to dark"}" aria-label="${isDark() ? "Switch to light" : "Switch to dark"}">${isDark() ? SUN : MOON}</button>
       <span class="acct">${S.store.mode === "live" ? `<button class="chip role d-${S.role} acctbtn" data-act="acct" title="Account · sign out">${DEPT[S.role]}</button><button class="icon-btn sobtn" data-act="signout">Sign out</button>` : `<span class="chip role d-${S.role}">${DEPT[S.role]}</span>`}</span></div>
-  </div></header>${demo}${S.store.mode === "live" && d.offline ? `<div class="offbar"><div class="wrap">Offline since ${fmtT(S.offlineSince || Date.now())} · showing the data as of then. ${isAdmin() ? "Entries are saved on this device and sync when the connection is back." : "Numbers may be out of date."}</div></div>` : ""}`;
+  </div></header>${demo}${S.store.mode === "live" && d.offline ? `<div class="offbar"><div class="wrap">${d.neverOK ? "Offline · showing the last data saved on this device." : `Offline since ${fmtT(S.offlineSince || Date.now())} · showing the data as of then.`} ${isAdmin() ? "Entries are saved on this device and sync when the connection is back." : "Numbers may be out of date."}</div></div>` : ""}`;
 }
 
 /* ---------------- chat ---------------- */
@@ -2021,10 +2048,10 @@ function identityModal(after){
 }
 
 /* ---------------- presence ---------------- */
-function onlineList(){ const cut = Date.now() - 2.5 * 60000; return (S.data.presence || []).filter(x => x.t > cut && String(x.dept).toUpperCase() !== "ADMIN"); }
+function onlineList(){ const cut = Date.now() - 5 * 60000; return (S.data.presence || []).filter(x => x.t > cut && String(x.dept).toUpperCase() !== "ADMIN"); }
 function heartbeat(){ if (!S.role || S.role === "admin" || !S.store || !S.store.savePresence) return; S.store.savePresence({id: deviceId(), dept: DEPT[S.role], t: Date.now()}); }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") heartbeat(); });
-setInterval(heartbeat, 60000);
+setInterval(heartbeat, 2 * 60000);
 /* time online for Admin's Access log: every department except Admin, and the demo. A visit runs while the app is on screen;
    it is saved when it starts, every 4 minutes, and when the app is put away. Back within 5 minutes = same visit. */
 let VIS = null;
@@ -2075,7 +2102,7 @@ function onlineModal(){
   const L = onlineList(), n = d => L.filter(x => (x.dept || "").toUpperCase() === d.toUpperCase()).length;
   modal({title:`Online now · ${L.length}`, submit:null,
     body:`<div class="onlc">${[["Deck","deck"],["Hotel","hotel"],["Tech","tech"],["Shore","shore"],["Admin","admin"]].filter(([d]) => d !== "Admin" || n(d)).map(([d, k]) => `<div class="d-${k}"><b>${n(d)}</b><span>${d === "Shore" ? "Shoreside" : d}</span></div>`).join("")}</div>
-    <p class="hint" style="margin:10px 0 0">Devices with the app open in the last 2 minutes.</p>`});
+    <p class="hint" style="margin:10px 0 0">Devices with the app open in the last 5 minutes.</p>`});
 }
 
 /* ---------------- feedback ---------------- */
@@ -4338,7 +4365,7 @@ setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "boa
     $("#app").innerHTML = `<div class="wrap login"><p>Connecting…</p></div>`;
     try { S.store = await createFirebaseStore(); }
     catch(e){ $("#app").innerHTML = `<div class="wrap login"><div class="emptystate"><h2>Cannot reach the server</h2><p>${esc(e.message)}. Check the ship’s internet connection and reload.</p></div></div>`; return; }
-    S.store.onChange(setData);
+    S.store.onChange(d => { if (!S.demo) setData(d); });   /* the demo keeps its own data when the line drops */
     S.store.onAuth(user => {
       if (S.demo) return;
       S.role = user ? (Object.keys(CONFIG.accounts).find(k => CONFIG.accounts[k] === user.email) || null) : null;
