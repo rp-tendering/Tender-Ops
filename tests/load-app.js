@@ -15,7 +15,7 @@ const HTML = process.env.TENDER_OPS_HTML ? path.resolve(process.env.TENDER_OPS_H
 const NAMES = [
   "TENDERS", "DEFAULT_CAP", "SHORE_CAP", "RECOVERY_LEAD_H", "LOAD_FACTOR", "DEFAULT_MAX_WAIT", "PONTOONS",
   "esc", "_c", "uid", "seq", "pad", "DEV_TZ", "TZ", "tzp", "fmtT", "ymd", "hmToMs", "fmtDur", "num", "clean",
-  "berthName", "fullName", "pontoonsOf", "compute", "paxOnTenders", "ashoreFromOff", "inService", "STATUS",
+  "berthName", "fullName", "pontoonsOf", "paxOpen", "compute", "paxOnTenders", "ashoreFromOff", "inService", "STATUS",
   "freeBerths", "dayTimes", "DAY_MS", "T_AHEAD", "minOf", "MOVES", "movesOf", "daySpan", "placeTime", "placeEdit", "placeMissing", "estimate", "legMed", "dayLegs", "summaryOf", "makeSample",
   "reportOf", "repCountCheck", "periodFactsOf", "periodTotals", "dayFlow", "dayOps",
 ];

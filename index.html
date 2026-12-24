@@ -1202,7 +1202,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 62;
+const APP_VERSION = 63;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1290,6 +1290,8 @@ function pontoonsOf(day, evs){
 const paxOnTenders = units => units.filter(u => u.loc === "transit" || (u.loc === "ship" && u.berth === "SB")).reduce((a, u) => a + (u.pax || 0), 0);
 /* CMC's "off the ship" count includes the pax on tenders: ashore is what is left, never below zero */
 const ashoreFromOff = (off, onT) => Math.max(0, off - onT);
+/* "Pax later": still to confirm only until a number is written, wherever it is corrected */
+const paxOpen = e => !!e.paxTbd && !(+e.pax > 0);
 function compute(day, events){
   const units = {}, order = [];
   const mkUnit = (o) => Object.assign({active:false, loc:"stowed", berth:null, dir:null, pax:0, cap:null, driver:"", note:"", since:null, lowered:null, hoisted:null, tripsOut:0, tripsBack:0, paxOut:0, paxBack:0, lastShipDep:null, flag:null, plan:null, paxTbd:false, depEv:null, paused:false, pauseSince:null, tDepShip:null, tArrShore:null, tDepShore:null, tArrShip:null}, o);
@@ -1331,7 +1333,7 @@ function compute(day, events){
       case "depart": {
         pax = Math.max(0, +e.pax || 0);
         if (e.driver) u.driver = e.driver;
-        if (!e.paxTbd) trips.push({t:e.t, dir:e.dir, pax, cap:u.cap || DEFAULT_CAP});
+        if (!paxOpen(e)) trips.push({t:e.t, dir:e.dir, pax, cap:u.cap || DEFAULT_CAP});
         if (e.dir === "shore"){
           if (u.tArrShip != null && e.t - u.tArrShip < 90*60000 && !e.fix && e.t - u.tArrShip >= 60000) legs.ship.push((e.t - u.tArrShip)/60000);
           u.tDepShip = e.t;
@@ -1342,8 +1344,8 @@ function compute(day, events){
         } else { if (u.tArrShore != null && e.t - u.tArrShore < 90*60000 && !e.fix && e.t - u.tArrShore >= 60000) legs.pier.push((e.t - u.tArrShore)/60000); u.tDepShore = e.t;
           ashore -= pax; u.paxBack += pax; u.tripsBack++; text = e.last ? "LAST TENDER departed → Ship" : "Departed → Ship";
           if (e.last){ lastDep = {unit:u.id, name:u.name, t:e.t, pax, arrived:null}; kind = "last"; } }
-        Object.assign(u, {loc:"transit", berth:null, dir:e.dir, pax, since:e.t, plan:null, paxTbd: !!e.paxTbd, depEv: e.id, lastOff:null});
-        if (e.paxTbd){ text += " · pax to confirm"; pax = "?"; }
+        Object.assign(u, {loc:"transit", berth:null, dir:e.dir, pax, since:e.t, plan:null, paxTbd: paxOpen(e), depEv: e.id, lastOff:null});
+        if (paxOpen(e)){ text += " · pax to confirm"; pax = "?"; }
         break;
       }
       case "arrive":
@@ -3298,16 +3300,16 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => { if (e.isTrusted && e.target.classList && e.target.classList.contains("kpin")){ e.target.dataset.fresh = "0"; e.target.value = e.target.value.replace(/\D/g, "").slice(0, 5); } });
 function fixPaxModal(u){
   const e = lastDepEv(u); if (!e) return;
-  const toShore = e.dir === "shore";
+  const toShore = e.dir === "shore", tbd = paxOpen(e);
   modal({title:`${u.full} · Correct pax`, submit:"Save",
-    body:`<p style="margin:0;color:var(--muted)">Departed → ${toShore ? "Shore" : "Ship"} at <b class="mono">${fmtT(e.t)}</b> with <b>${e.pax ?? 0}</b> pax. Enter the right number: all counts are recalculated.</p>
-      <div class="paxprev" id="pv">${ringSVG(e.pax || 0, u.cap, 96)}</div>
-      <label class="fld"><span>Correct pax</span>${kpInput("mPax", e.pax ?? 0)}</label><div id="mWarn"></div>${kpHTML("mPax", {full: u.cap})}`,
+    body:`<p style="margin:0;color:var(--muted)">Departed → ${toShore ? "Shore" : "Ship"} at <b class="mono">${fmtT(e.t)}</b> ${tbd ? "· <b>pax to confirm</b>" : `with <b>${e.pax ?? 0}</b> pax`}. Enter the right number: all counts are recalculated.</p>
+      <div class="paxprev" id="pv">${tbd ? ringQ(u.cap, 96) : ringSVG(e.pax || 0, u.cap, 96)}</div>
+      <label class="fld"><span>Correct pax</span>${kpInput("mPax", tbd ? "" : e.pax ?? 0)}</label><div id="mWarn"></div>${kpHTML("mPax", {full: u.cap})}`,
     onOpen: f => { const inp = f.querySelector("#mPax"), upd = () => { const v = Math.max(0, parseInt(inp.value || "0", 10) || 0); f.querySelector("#pv").innerHTML = ringSVG(v, u.cap, 96);
         f.querySelector("#mWarn").innerHTML = paxWarn(v, u.cap); };
       inp.addEventListener("input", upd); },
     onSubmit: f => { const v = f.querySelector("#mPax").value; if (v === "" || isNaN(+v)){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number of pax.</div>`; return false; }
-      const n = Math.max(0, Math.round(+v)); if (!paxOK(f, "mPax", n, u.cap)) return false; if (n !== (e.pax ?? 0)){ S.store.updateEvent(day().id, e.id, {pax: n}); toast(`${u.full} · pax corrected ${e.pax ?? 0} → ${n}`); } }});
+      const n = Math.max(0, Math.round(+v)); if (!paxOK(f, "mPax", n, u.cap)) return false; if (tbd || n !== (e.pax ?? 0)){ S.store.updateEvent(day().id, e.id, {pax: n, paxTbd: false}); toast(tbd ? `${u.full} · ${n} pax confirmed` : `${u.full} · pax corrected ${e.pax ?? 0} → ${n}`); } }});
 }
 function statusModal(u){
   const cur = u.flag ? u.flag.status : "ok", sh = u.kind === "shore";
@@ -3338,7 +3340,7 @@ function editEvModal(id, ctx){
   modal({title:`Edit · ${hasVal ? "Sync" : e.unit ? fullName(l.unitName) : "Log entry"}`, submit:"Save",
     extra: closed && S.role !== "admin" && !CONFIG.standalone ? "" : `<button type="button" class="btn danger" id="mDel" style="margin-right:auto">Delete</button>`,
     body: `<p style="margin:0;color:var(--muted)">${esc(l.text)}</p>${timeField("mT", e.t, undefined, hm => place(hm).t ?? null, dd.date)}
-      ${hasPax ? `<label class="fld"><span>Pax</span><input id="mPax" type="number" inputmode="numeric" min="0" value="${e.pax ?? 0}"></label>` : ""}
+      ${hasPax ? `<label class="fld"><span>Pax${paxOpen(e) ? " · to confirm, leave empty if not known" : ""}</span><input id="mPax" type="number" inputmode="numeric" min="0" value="${paxOpen(e) ? "" : e.pax ?? 0}"></label>` : ""}
       ${hasVal ? `<label class="fld"><span>${e.mode === "off" ? "Off the ship (CMC)" : "Ashore (official)"}</span><input id="mVal" type="number" inputmode="numeric" min="0" value="${e.value ?? 0}"></label>${e.mode === "off" ? `<div class="sumgrid" id="mCalc"></div>` : ""}` : ""}
       ${hasCap ? `<label class="fld"><span>Max load</span><input id="mCap" type="number" inputmode="numeric" min="1" value="${e.cap ?? ""}"></label>` : ""}
       ${hasDrv ? `<label class="fld"><span>Driver</span><input id="mDrv" list="drvList" value="${esc(e.driver || "")}"></label>${driverList()}` : ""}
@@ -3357,7 +3359,7 @@ function editEvModal(id, ctx){
       const el = f.querySelector("#mT"), hm = normHM(el.value), at = !hm ? null : hm === el.dataset.init ? {t: e.t} : place(hm);
       if (!at || at.err){ timeErr(el, !at ? "Write the time, e.g. 18:28." : at.err === "future" ? futureMsg(hm) : `${hm} is ${at.err} ${(st0.log.find(x => x.e.id === at.e.id) || {text: at.e.type}).text.split(" · ")[0]} at ${fmtT(at.e.t)}, the ${at.err === "before" ? "previous" : "next"} entry of ${fullName(l.unitName)}. Check the time, or correct that entry first.`); return false; }
       const p = {t: at.t};
-      if (hasPax){ p.pax = Math.max(0, parseInt(f.querySelector("#mPax").value, 10) || 0); if (p.pax !== e.pax && !paxOK(f, "mPax", p.pax, (st0.units[e.unit] || {}).cap)) return false; }
+      if (hasPax && !(paxOpen(e) && f.querySelector("#mPax").value.trim() === "")){ if (e.paxTbd) p.paxTbd = false; p.pax = Math.max(0, parseInt(f.querySelector("#mPax").value, 10) || 0); if (p.pax !== e.pax && !paxOK(f, "mPax", p.pax, (st0.units[e.unit] || {}).cap)) return false; }
       if (hasVal){ p.value = Math.max(0, parseInt(f.querySelector("#mVal").value, 10) || 0); if (p.value !== e.value && !paxOK(f, "mVal", p.value, +dd.total, "the total on board")) return false; }
       if (hasCap){ const c = parseInt(f.querySelector("#mCap").value, 10); if (c) p.cap = c; }
       if (hasDrv) p.driver = f.querySelector("#mDrv").value.trim();
