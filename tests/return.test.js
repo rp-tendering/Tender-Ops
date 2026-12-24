@@ -1,0 +1,93 @@
+/* The box that appears by itself 3 hours before departure: what to keep, what can be recovered, when everyone is back */
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {loadApp} = require("./load-app.js");
+
+const A = loadApp();
+A.TZ = 0;
+const DATE = "2026-12-20", M = 60000, at = hm => Date.parse(`${DATE}T${hm}:00Z`);
+const own = (n, where, pax) => ({id: "T" + n, cap: 170, where, pax}), shore = (id, cap) => ({id, cap, shore: true});
+
+/* boats: three round trips each (68 min apart, 22 min to shore, 20 back), the last one alongside 12 min ago */
+function run(hm, boats, ashore, o = {}){
+  const day = Object.assign({id: "d", date: DATE, total: 4000, lastTender: "17:45", allAboard: "18:15", departure: "19:00", tz: 0, estRun: 20}, o.day);
+  const now = at(hm), ev = []; let c = 0;
+  const E = (min, e) => ev.push(Object.assign({id: "e" + (++c), c, t: now + min * M}, e));
+  for (const b of boats){
+    const unit = b.id;
+    E(-300, b.shore ? {type: "shore_add", unit, name: unit, cap: b.cap, berth: "SB"} : {type: "activate", unit, cap: b.cap, berth: "SB"});
+    for (let j = 3; j >= 1; j--){ const t = -j * 68; E(t, {type: "depart", unit, dir: "shore", pax: 1}); E(t + 22, {type: "arrive", unit, at: "shore"}); E(t + 36, {type: "depart", unit, dir: "ship", pax: 0}); E(t + 56, {type: "arrive", unit, at: "ship", berth: "FWD"}); }
+    if (b.where === "in"){ E(-9, {type: "depart", unit, dir: "shore", pax: 0}); E(-8, {type: "arrive", unit, at: "shore"}); E(-5, {type: "depart", unit, dir: "ship", pax: b.pax}); }
+    if (b.where === "out") E(-10, {type: "depart", unit, dir: "shore", pax: b.pax});
+  }
+  E(-1, {type: "sync", value: ashore});
+  A.S.data.currentDay = day; A.S.data.issues = o.issues || [];
+  const st = A.compute(day, ev.sort((a, b) => a.t - b.t)), est = A.estimate(day, st, now, []);
+  if (!est.inRecovery) return null;
+  const p = A.returnPlan(day, st, est, now), x = A.returnText(day, p), plain = h => h.replace(/<[^>]+>/g, "").replace(/\u00a0/g, " ");
+  return {p, cls: x.cls, head: plain(x.head), hint: plain(x.hint)};
+}
+const five = () => [11, 14, 15, 16, 17].map(n => own(n));
+
+test("return box: appears 3 hours before departure, never earlier", () => {
+  assert.equal(run("15:59", five(), 500), null);
+  assert.ok(run("16:00", five(), 500));
+  assert.equal(run("16:30", five(), 500, {day: {prep: true}}), null, "not while the day is in preparation");
+});
+
+test("return box: without a departure it counts from All aboard, and shows nothing with no times", () => {
+  assert.equal(run("15:14", five(), 500, {day: {departure: ""}}), null);
+  assert.ok(run("15:15", five(), 500, {day: {departure: ""}}));
+  assert.equal(run("16:30", five(), 500, {day: {departure: "", allAboard: "", lastTender: ""}}), null);
+});
+
+test("return box: overnight times never show it in the morning", () => {
+  const night = {lastTender: "23:30", allAboard: "00:15", departure: "01:00"};
+  assert.equal(run("10:00", five(), 500, {day: night}), null, "Overnight not ticked");
+  assert.equal(run("10:00", five(), 500, {day: Object.assign({overnight: true}, night)}), null);
+  assert.ok(run("22:30", five(), 500, {day: Object.assign({overnight: true}, night)}));
+});
+
+test("return box: guests still on the water are not everyone back", () => {
+  const r = run("17:30", [own(11), own(14, "in", 140), own(15, "in", 33)], 0);
+  assert.match(r.head, /^Nobody ashore · 173 still on tenders$/); assert.equal(r.p.spare, 0);
+  assert.equal(run("17:40", [own(11), own(14)], 0).head, "Everyone is back");
+});
+
+test("return box: only an empty tender at the ship is named, and 2 boats always stay", () => {
+  const r = run("16:30", [own(11), own(14, "in", 140), own(15, "in", 140), own(16), own(17)], 120);
+  assert.deepEqual(Array.from(r.p.ready, u => u.id), ["T11", "T16", "T17"]); assert.equal(r.p.keep, 2);
+  for (const n of [1, 50, 120, 300]) for (const hm of ["16:10", "17:00", "17:50"]) assert.ok(run(hm, five(), n).p.keep >= 2, `${n} ashore at ${hm}`);
+});
+
+test("return box: late with tenders on board → lower; out of service ones do not count", () => {
+  const three = [own(11), own(14), own(15)], r = run("16:55", three, 720);
+  assert.equal(r.head, "Lower 2 more tenders"); assert.match(r.hint, /instead of/);
+  const oos = [{status: "open", oos: true, unitName: "T16"}, {status: "open", oos: true, unitName: "T17"}, {status: "open", oos: true, unitName: "Tender 16"}, {status: "open", oos: true, unitName: "Tender 17"}];
+  assert.equal(run("16:55", three, 720, {issues: oos}).p.lower, 0);
+});
+
+test("return box: late with every tender in use → the time, against All aboard and departure", () => {
+  const r = run("17:00", five(), 1150);
+  assert.match(r.head, /^All back about \d\d:\d\d · .+ after All aboard 18:15$/);
+  assert.equal(r.p.spare, 0); assert.equal(r.p.lower, 0); assert.match(r.hint, /all boats in use/);
+  assert.equal(r.cls, r.p.done > at("19:00") ? "crit" : "warn");
+});
+
+test("return box: a handful still ashore never asks for another tender", () => {
+  const r = run("18:00", [own(14, "in", 3)], 1);
+  assert.equal(r.head, "1 still ashore"); assert.equal(r.p.lower, 0);
+});
+
+test("return box: short call, guests still going ashore → no tender is spare", () => {
+  assert.equal(run("16:10", [own(11), own(14), own(15, "out", 150), own(16), own(17)], 60).p.spare, 0);
+  assert.ok(run("16:10", five(), 60).p.spare > 0);
+});
+
+test("return box: shoretenders stay, small ones are counted at their own size", () => {
+  const r = run("16:30", [own(11), own(14), own(15), shore("Reef", 60), shore("Palm", 60)], 400);
+  assert.equal(r.p.shore, 2); assert.ok(r.p.ready.every(u => u.kind === "tender"));
+  assert.ok(r.p.done <= at("18:15") - A.RETURN_MARGIN * M);
+  assert.equal(run("16:30", [shore("Reef", 300)], 100).head, "Keep the shoretender in service");
+});
