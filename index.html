@@ -97,7 +97,6 @@ button,input,select,textarea{font:inherit;color:inherit}
 .rpc{display:flex;gap:8px;align-items:center}.rpc .btn{min-height:42px;white-space:nowrap}.rpp{display:inline-flex;align-items:center;justify-content:center;min-width:58px}.rpv{min-width:62px}.rptake{margin-left:auto}
 body.rp #app{padding-bottom:calc(var(--rph, 150px) + 12px)}
 body.rp .toast{bottom:calc(var(--rph, 150px) + 10px)}
-body.rp .ct > .tok.mv{transition:transform .5s linear}
 @media (max-width:760px){.rpc{gap:6px}.rpc .btn{padding-inline:6px;flex:1 1 0;min-width:0}.rpc .rptake{margin-left:0;flex:0 0 auto;padding-inline:12px}.rpv{font-size:14px}}
 @media (max-width:359px){.rpc{flex-wrap:wrap}.rpc .btn{flex-basis:22%}.rpc .rptake{flex:1 1 100%}}
 @media print{.rpbar{display:none}}
@@ -683,8 +682,6 @@ body:has(.overlay) .toast{visibility:hidden}
 
 /* ---- tenders in motion ---- */
 .ct{container-type:inline-size}
-.ct:has(> .tok.mv){justify-content:flex-start}
-.ct > .tok.mv{transform:translateX(calc((100cqw - 100%) * var(--x, .5)));transition:transform 1.5s ease-out}
 .tag.sb.wait{background:color-mix(in srgb,var(--warn) 30%,transparent)}
 @media (prefers-reduced-motion: no-preference){
   body:not(.noanim) .tok.mv .wave{animation:tk-wave 1.4s linear infinite}
@@ -695,7 +692,6 @@ body:has(.overlay) .toast{visibility:hidden}
   @keyframes tk-bob{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-1.3px) rotate(-1.1deg)}70%{transform:translateY(.9px) rotate(.8deg)}}
   @keyframes tk-wait{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 28%,transparent)}}
 }
-body.noanim .ct > .tok.mv{transition:none}
 
 .ring.tbd .n{fill:var(--warn)} .ring.tbd .trk{stroke:color-mix(in srgb,var(--warn) 35%,var(--track));stroke-dasharray:6 5}
 .tag.tbd{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent)}
@@ -1268,7 +1264,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 72;
+const APP_VERSION = 73;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2567,13 +2563,11 @@ function rowHTML(u){
     : u.loc === "transit" ? `<span class="tag dir">${u.dir === "shore" ? "→ to shore" : "← to ship"}</span>` : "";
   const pauseTag = u.paused ? `<span class="tag paused">Paused · ${fmtT(u.pauseSince)}</span>` : "";
   const tbdTag = u.paxTbd ? `<span class="tag tbd">Pax ?</span>` : "";
-  let mv = "", xs = "";
+  let mv = "";
   if (u.paused){}
-  else if (u.loc === "transit"){ const e2 = u.dir === "ship" ? eta : (ST ? etaShore(ST, u) : null);
-    const pr = e2 && u.since ? Math.min(1, Math.max(0, (now - u.since) / Math.max(60000, e2 - u.since))) : 0.5;
-    mv = " mv"; xs = ` style="--x:${(u.dir === "shore" ? pr : 1 - pr).toFixed(3)}"`; }
+  else if (u.loc === "transit") mv = " mv";
   else if (u.loc === "ship" && u.berth === "SB" && !u.paused) mv = " idle";
-  const tok = `<div class="tok${mv}${u.paused ? " paused" : ""}"${xs} role="button" tabindex="0" data-act="${S.edit && isAdmin() ? "fixcell" : isAdmin() ? "unit" : "info"}" data-col="${u.loc}" data-u="${u.id}" title="${isAdmin() ? "Tap for actions" : "Details"}"><div class="vis">${u.paxTbd ? ringQ(u.cap) : ringSVG(u.pax, u.cap)}${boatSVG(flip, u.kind === "shore" ? "shore" : "", u.num)}</div>${tag}${pauseTag}${tbdTag}${next}<span class="xtra">${etaTxt}<span class="since mono">${since}</span></span></div>`;
+  const tok = `<div class="tok${mv}${u.paused ? " paused" : ""}" role="button" tabindex="0" data-act="${S.edit && isAdmin() ? "fixcell" : isAdmin() ? "unit" : "info"}" data-col="${u.loc}" data-u="${u.id}" title="${isAdmin() ? "Tap for actions" : "Details"}"><div class="vis">${u.paxTbd ? ringQ(u.cap) : ringSVG(u.pax, u.cap)}${boatSVG(flip, u.kind === "shore" ? "shore" : "", u.num)}</div>${tag}${pauseTag}${tbdTag}${next}<span class="xtra">${etaTxt}<span class="since mono">${since}</span></span></div>`;
   const cell = loc => u.loc === loc ? tok : "";
   let acts = "";
   if (isAdmin()){
