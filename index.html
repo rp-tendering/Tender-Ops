@@ -512,6 +512,9 @@ tr.k-lower td,tr.k-hoist td{background:color-mix(in srgb,var(--accent) 8%,transp
 .ti-one,.ti-pont{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
 .ti-one b{font-size:20px} .ti-pont{background:var(--sea-tint);border-color:color-mix(in srgb,var(--sea) 30%,transparent)} .ti-pont b{font-family:var(--f-display);font-size:20px;color:var(--sea)}
 .ti-fix{width:100%;justify-content:center}
+.ti-iss{display:flex;flex-direction:column;gap:7px}
+.ti-iss > div{display:flex;align-items:center;gap:12px;padding:9px 10px 9px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.ti-iss p{margin:0;flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere} .ti-iss p b{display:block} .ti-iss small{display:block;color:var(--muted);font-size:12px;margin-top:2px} .ti-iss .btn{flex:none;min-height:44px}
 .ti-note{padding:10px 14px;border-radius:12px;background:var(--accent-soft);font-size:14px;display:flex;flex-direction:column;gap:2px}
 .backup{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)} .row-btns{display:flex;gap:8px;flex-wrap:wrap}
 .onlc{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -3428,7 +3431,6 @@ function closeDayModal(){
 /* tender sheet: details, note, less frequent actions */
 function sheetModal(u){
   sheetUnit = u.id;
-  const isIss = S.data.issues.filter(i => i.status === "open" && i.unitName === u.name);
   const canHoist = u.active && u.pax === 0 && (u.loc === "ship" || (u.kind === "shore" && u.loc === "shore"));
   const status = !u.active ? "Not in service" : u.loc === "ship" ? berthName(u.berth) : u.loc === "transit" ? (u.dir === "shore" ? "→ Shore" : "← Ship") : "Shore";
   modal({title:`${u.full}`, submit:null,
@@ -3436,7 +3438,7 @@ function sheetModal(u){
         <div><span>${u.kind === "tender" ? "Lowered" : "On service"}</span><b class="mono">${fmtT(u.kind === "tender" ? u.lowered : u.since)}</b></div><div><span>Trips out / back</span><b>${u.tripsOut} / ${u.tripsBack}</b></div><div><span>Max load</span><b>${u.cap ?? "—"}</b></div></div>
       <label class="fld"><span>Note</span><textarea id="mNote" placeholder="e.g. Refuel at 15:30" ${isAdmin() ? "" : "readonly"}>${esc(u.note)}</textarea></label>
       ${isAdmin() ? `<button type="button" class="btn" id="mSaveNote">Save note</button>` : ""}
-      ${isIss.length ? `<div class="fld"><span>Open issues</span>${isIss.map(i => `<div class="warnbox"><b>${esc(i.category)}</b> · ${esc(i.text)}</div>`).join("")}</div>` : ""}
+      ${unitIssHTML(u)}
       ${isAdmin() && u.active ? `<div class="menu-list">
         ${u.loc === "ship" && u.berth === "SB" ? `<button type="button" class="btn" data-m="depart-shore">Depart → Shore from stand-by</button>` : ""}
         ${(u.loc === "transit" && u.dir === "ship") || (u.loc === "ship" && u.berth === "SB") ? `<button type="button" class="btn" data-m="plan">${u.plan ? "Change assigned pontoon (" + berthName(u.plan) + ")" : "Assign pontoon for arrival"}</button>` : ""}
@@ -3575,7 +3577,7 @@ const HELP = {
   issues:{t:"All issues · maintenance log", b:`<p>A permanent record of tender defects and the work done, kept across days.</p>
     <ul><li><b>Report issue</b> (Deck, Tech): boat, category, date, time and what happened.</li>
     <li><b>Report problem</b> (Deck, on the tender’s card on the Board): Emergency, Technical issue and PVI/PDI are shown to all; <b>Defect to log</b> only writes here.</li>
-    <li><b>Resolve</b>: write what was done; the time is recorded. <b>Reopen</b> if it comes back.</li>
+    <li><b>Resolve</b>: write what was done; the time is recorded. Also from the Board: tap the tender. <b>Reopen</b> if it comes back.</li>
     <li>Filter by boat and status to see one tender’s history. <i>Seen N× before</i> flags a repeat of the same category on that boat.</li>
     <li>Boats with an open issue show ⚠ on the Board. Hotel can read but not write.</li>
     <li><b>Out of service</b> (Deck): tick it on an issue for a long-term defect. The boat shows grey on the Board, without the red alert, until <b>Back in service</b>.</li></ul>`},
@@ -3617,6 +3619,13 @@ function etaShore(st, u){
   if (!(u.loc === "transit" && u.dir === "shore")) return null;
   return u.since + (legAvg(st.legs.tOut) ?? legAvg(st.legs.tIn) ?? estRun()) * 60000;
 }
+/* open issues of a boat in its windows on the Board: Deck and Tech can close them here, same windows as in Tenders */
+const unitIssHTML = u => { const l = (S.data.issues || []).filter(i => i.status === "open" && i.unitName === u.name); if (!l.length) return "";
+  return `<div class="ti-iss">${l.map(i => `<div><p><b>${isOOS(i) ? "⛔ Out of service" : "⚠ " + esc(i.category)}</b>${esc(i.text)}<small>${dLabel(i.t, {day:"numeric", month:"short"})} · ${fmtT(i.t)}</small></p>${canIssues() && !S.rp ? `<button type="button" class="btn" data-iss="${i.id}">${isOOS(i) ? "Back in service" : "Resolve"}</button>` : ""}</div>`).join("")}</div>`; };
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("#modal-root [data-iss]"); if (!b) return;
+  const i = S.data.issues.find(x => x.id === b.dataset.iss);
+  if (!i || i.status !== "open"){ closeModal(); toast("Already resolved on another device"); return; }
+  if (isOOS(i)) oosBackModal(i); else resolveModal(i); });
 function infoBody(u, withFix){
   const now = clock();
   const toShip = u.loc === "transit" && u.dir === "ship", toShore = u.loc === "transit" && u.dir === "shore";
@@ -3641,6 +3650,7 @@ function infoBody(u, withFix){
         ${u.active ? `<div class="ti-pax">${u.paxTbd ? ringQ(u.cap, 72) : ringSVG(u.pax, u.cap, 72)}<small>${u.paxTbd ? "pax to confirm" : "pax on board"}</small></div>` : ""}
       </div>
       ${u.flag ? `<div class="flagl f-${u.flag.status}" style="flex-direction:row;gap:6px;padding:6px 10px">■ ${esc(STATUS[u.flag.status])}${u.flag.text ? ` · <em>${esc(u.flag.text)}</em>` : ""}</div>` : ""}
+      ${unitIssHTML(u)}
       ${leg}
       ${u.plan && (toShip || st === "sb") ? `<div class="ti-pont"><span>Pontoon on arrival</span><b>${berthName(u.plan)}</b></div>` : ""}
       ${u.note ? `<div class="ti-note"><span>Note</span>${esc(u.note)}</div>` : ""}
