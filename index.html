@@ -1202,7 +1202,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 61;
+const APP_VERSION = 62;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -3335,15 +3335,22 @@ function editEvModal(id, ctx){
   const dd = ctx ? ctx.d : day(), place = hm => placeEdit(dd, e, hm, Date.now(), st0.log.map(x => x.e));
   const hasPax = e.type === "depart", hasDrv = e.type === "depart" || e.type === "activate" || e.type === "driver";
   const hasCap = e.type === "cap" || e.type === "activate" || e.type === "shore_add", hasVal = e.type === "sync";
-  modal({title:`Edit · ${fullName(l.unitName)}`, submit:"Save",
+  modal({title:`Edit · ${hasVal ? "Sync" : e.unit ? fullName(l.unitName) : "Log entry"}`, submit:"Save",
     extra: closed && S.role !== "admin" && !CONFIG.standalone ? "" : `<button type="button" class="btn danger" id="mDel" style="margin-right:auto">Delete</button>`,
     body: `<p style="margin:0;color:var(--muted)">${esc(l.text)}</p>${timeField("mT", e.t, undefined, hm => place(hm).t ?? null, dd.date)}
       ${hasPax ? `<label class="fld"><span>Pax</span><input id="mPax" type="number" inputmode="numeric" min="0" value="${e.pax ?? 0}"></label>` : ""}
-      ${hasVal ? `<label class="fld"><span>Ashore value</span><input id="mVal" type="number" inputmode="numeric" min="0" value="${e.value ?? 0}"></label>` : ""}
+      ${hasVal ? `<label class="fld"><span>${e.mode === "off" ? "Off the ship (CMC)" : "Ashore (official)"}</span><input id="mVal" type="number" inputmode="numeric" min="0" value="${e.value ?? 0}"></label>${e.mode === "off" ? `<div class="sumgrid" id="mCalc"></div>` : ""}` : ""}
       ${hasCap ? `<label class="fld"><span>Max load</span><input id="mCap" type="number" inputmode="numeric" min="1" value="${e.cap ?? ""}"></label>` : ""}
       ${hasDrv ? `<label class="fld"><span>Driver</span><input id="mDrv" list="drvList" value="${esc(e.driver || "")}"></label>${driverList()}` : ""}
       <span class="hint">Counts are recalculated from the corrected log.</span>`,
-    onOpen: f => { f.dataset.nofocus = 1; const b = (f.closest(".modal") || f).querySelector("#mDel"); if (b) b.addEventListener("click", () => {
+    onOpen: f => { f.dataset.nofocus = 1;
+      /* a Sync typed as "Off the ship": show the ashore number it gives, with the pax that were on tenders at that time */
+      const calc = f.querySelector("#mCalc"); if (calc){
+        const upd = () => { const raw = f.querySelector("#mVal").value, hm = normHM(f.querySelector("#mT").value), t = hm && hm !== fmtT(e.t) ? place(hm).t ?? e.t : e.t;
+          const m = (compute(dd, st0.log.map(x => x.e.id === e.id ? Object.assign({}, e, {t, value: Math.max(0, Math.round(+raw || 0))}) : x.e)).log.find(x => x.e.id === e.id) || {}).meta || {};
+          calc.innerHTML = `<div><span>− On tenders at ${fmtT(t)}</span><b>${num(m.onT)}</b></div><div><span>= Ashore</span><b style="color:var(--accent)">${raw === "" ? "—" : num(m.now)}</b></div>`; };
+        f.querySelector("#mVal").addEventListener("input", upd); f.querySelector("#mT").addEventListener("input", upd); upd(); }
+      const b = (f.closest(".modal") || f).querySelector("#mDel"); if (b) b.addEventListener("click", () => {
       if (b.dataset.armed){ S.store.deleteEvent(dId, e.id); if (closed) closedChanged(ctx.d, ev => ev.filter(x => x.id !== e.id)); closeModal(); toast("Entry deleted"); }
       else { b.dataset.armed = "1"; b.textContent = "Tap again to delete"; b.classList.add("arm"); } }); },
     onSubmit: f => {
