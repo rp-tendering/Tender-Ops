@@ -159,6 +159,9 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .phase.out{background:var(--surface-2);border:1px solid var(--line);color:var(--muted)}
 .phase.on{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
 .rec p{margin:0}
+.rec .rhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px} .rec .rhead .hbtn{flex:none}
+.sec.rec .hint{font-size:13.5px;color:var(--ink)} .sec.rechow{grid-column:1 / -1;padding:10px 14px 12px;border-top:1px solid var(--line)} .rechow .how{margin:0 0 6px;padding-left:20px}
+@media (max-width:760px){.deck > .sec.pont{order:3} .deck > .sec.people{order:0} .deck > .sec.rec{order:1} .deck > .sec.rechow{order:2}}
 .rec .big{font-size:16px;line-height:1.3}
 .rec .big b{font-family:var(--f-display);font-size:22px}
 .rec.ok .big b{color:var(--ok)} .rec.warn .big b{color:var(--warn)} .rec.crit .big b{color:var(--crit)}
@@ -1214,10 +1217,10 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 67;
+const APP_VERSION = 68;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
-const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
+const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
 const PONTOONS = {FWD:"FWD", MID:"MIDSHIP"};
 const CATEGORIES = ["Engine","Steering","Propulsion","Release hooks / falls","Electrical","Communications","Hull / canopy","Fenders / mooring","Other"];
 
@@ -1460,11 +1463,11 @@ function estimate(day, st, now, days = S.data.days){
     if (day.estRun > 0){ cycle = 2 * day.estRun + 10; cycleSrc = "estimate"; }
     else if (prev){ cycle = prev.summary.cycleAvg; cycleSrc = "prev:" + prev.port; } else { cycle = 30; cycleSrc = "default"; }
   }
-  const DT = dayTimes(day), last = DT.lastTender ? DT.lastTender.ms : null;
+  const DT = dayTimes(day), last = DT.lastTender ? DT.lastTender.ms : DT.allAboard ? DT.allAboard.ms - (day.estRun > 0 ? day.estRun : 15) * 60000 : null;
   const remain = last != null ? (last - now) / 60000 : null;
-  const inRecovery = !!(st.recovery && st.recovery.on);
+  const inRecovery = returnWindow(day, now, st);
   const A = Math.max(0, st.ashore);
-  const r = {A, avgCap, cycle, cycleSrc, cycleN: st.cycleN || 0, last, remain, inRecovery, activeCount: active.length, trips:null, needed:null, recoverable:null, perUnit:null};
+  const r = {A, avgCap, cycle, cycleSrc, cycleN: st.cycleN || 0, last, remain, inRecovery, outRush: outRush(st, now), activeCount: active.length, trips:null, needed:null, recoverable:null, perUnit:null};
   if (!avgCap) return r;
   // Trips run at ~85% of max load on average (guests reach the pier a few at a time).
   r.load = Math.round(avgCap * LOAD_FACTOR);
@@ -1487,6 +1490,63 @@ function estimate(day, st, now, days = S.data.days){
   r.neededAll = r.needed; r.shoreActive = shoreAct; r.activeCount = ownAct;
   r.needed = Math.min(ownAct, Math.max(r.reason === "none" || !ownAct ? 0 : 1, r.needed - shoreAct));
   r.recoverable = Math.max(0, ownAct - r.needed);
+  return r;
+}
+
+/* ---------------- guests coming back: shown by itself from 3 h before departure ---------------- */
+function returnWindow(day, now, st){
+  const DT = dayTimes(day), ref = DT.departure || DT.allAboard || DT.lastTender, first = st && st.trips && st.trips.length ? st.trips[0].t : 0;
+  return !!ref && !day.prep && ref.ms > first && now >= ref.ms - RETURN_LEAD_H * 3600000;   // a time before the first trip belongs to the next day (Overnight not ticked)
+}
+/* guests still going ashore in numbers (short calls): no tender is spare yet */
+const outRush = (st, now) => (st.trips || []).filter(x => x.dir === "shore" && x.t > now - 30 * 60000 && x.t <= now).reduce((a, x) => a + x.pax, 0) > 50;
+const RETURN_MARGIN = 15, RETURN_FEW = 10, LOWER_MIN = 15, LOWER_NEXT = 10, PIER_CAP = 15;
+/* when each boat can next leave the pier, from where it is now, and when everyone is back on board with a given set of boats */
+function returnPlan(day, st, est, now){
+  const M = 60000, DT = dayTimes(day), L = st.legs || {};
+  const out = legAvg(L.tOut) ?? estRun(), inn = legAvg(L.tIn) ?? out, pier = Math.min(PIER_CAP, legAvg(L.pier) ?? 12), ship = Math.min(PIER_CAP, legAvg(L.ship) ?? 12);
+  const cyc = out + pier + inn + ship, target = DT.allAboard ? DT.allAboard.ms : DT.lastTender ? DT.lastTender.ms + inn * M : null;
+  const boats = st.list.filter(inService), own = boats.filter(u => u.kind === "tender"), shore = boats.filter(u => u.kind === "shore");
+  const going = st.list.filter(u => u.loc === "transit" && u.dir === "shore").reduce((a, u) => a + (u.pax || 0), 0);
+  const inbound = st.list.filter(u => u.pax > 0 && ((u.loc === "transit" && u.dir === "ship") || (u.loc === "ship" && u.berth === "SB")));
+  const people = Math.max(0, st.ashore) + going, load = u => (u.cap || DEFAULT_CAP) * LOAD_FACTOR;
+  const first = u => { const g = (now - (u.since || now)) / M;
+    return u.loc === "shore" ? Math.max(0, pier - g) : u.loc === "transit" ? (u.dir === "shore" ? Math.max(0, out - g) + pier : Math.max(0, inn - g) + ship + out + pier) : Math.max(0, ship - g) + out + pier; };
+  const backNow = inbound.reduce((a, u) => Math.max(a, now + (u.loc === "ship" ? 0 : Math.max(0, inn - (now - u.since) / M) * M)), 0);
+  const finish = (set, extra = 0) => {
+    if (!people) return backNow || now;
+    const q = set.map(u => ({t: first(u), cap: load(u)})).concat(Array.from({length: extra}, (_, i) => ({t: LOWER_MIN + i * LOWER_NEXT + out + pier, cap: DEFAULT_CAP * LOAD_FACTOR})));
+    if (!q.length) return null;
+    let left = people, t = 0;
+    while (left > 0){ q.sort((a, b) => a.t - b.t); t = q[0].t; left -= q[0].cap; q[0].t += cyc; }
+    return Math.max(backNow, now + (t + inn) * M);
+  };
+  const r = {people, going, target, cyc, own: own.length, shore: shore.length, boats: boats.length, spare: 0, ready: [], lower: 0, done: finish(boats),
+    onBoats: inbound.reduce((a, u) => a + u.pax, 0), dep: DT.departure ? DT.departure.ms : null, past: est.last != null && now > est.last,
+    paused: st.list.filter(u => u.active && u.paused), idle: st.list.filter(u => u.kind === "tender" && !inService(u)).length};
+  r.late = !!(people && target != null && r.done != null && r.done > target);
+  r.tight = !r.late && !!people && target != null && r.done != null && r.done > target - RETURN_MARGIN * M;
+  r.few = people > 0 && people < RETURN_FEW && (r.late || r.past);
+  const stowed = st.list.filter(u => u.kind === "tender" && !u.active && !oosOf(u.name)).length;
+  if ((r.late || !boats.length) && !r.few && people > DEFAULT_CAP * LOAD_FACTOR){
+    /* fewest extra tenders that finish on time; if none is enough, only when they save at least 20 minutes */
+    let best = null;
+    for (let k = 1; k <= stowed; k++){ const f = finish(boats, k); if (best == null || f < best.f - 5 * M) best = {k, f}; if (target != null && f <= target){ best = {k, f}; break; } }
+    if (best && (r.done == null || (target != null && best.f <= target) || best.f <= r.done - 20 * M)){ r.lower = best.k; r.doneWith = best.f; }
+  }
+  if (!people) r.spare = r.onBoats || est.outRush ? 0 : own.length;
+  else if (!r.late && !r.tight && !est.outRush && target != null && est.needed != null){
+    /* never fewer than 2 boats in all while anyone is ashore, one more than the trips when one round is left, and 15 min to spare without the boats recovered */
+    let keep = Math.max(est.needed, 2 - shore.length);
+    if (!est.peak && !est.final && est.perUnit === 1) keep = Math.max(keep, est.trips + 1 - shore.length);
+    keep = Math.min(own.length, Math.max(1, keep));
+    const order = recoverList(st, own.length);
+    while (keep < own.length){ const gone = order.slice(0, own.length - keep), f = finish(boats.filter(u => !gone.includes(u))); if (f != null && f <= target - RETURN_MARGIN * M){ r.done = f; break; } keep++; }
+    r.spare = own.length - keep;
+  }
+  /* only an empty tender at the ship is named */
+  r.ready = own.filter(u => u.loc === "ship" && !u.pax).sort((a, b) => (a.since || 0) - (b.since || 0)).slice(0, r.spare);
+  r.keep = own.length - r.spare;
   return r;
 }
 
@@ -1530,13 +1590,14 @@ function capacity(day, st, now, est){
   const first = st.trips.length ? st.trips[0].t : null, lastChange = st.changes.length ? Math.max(...st.changes) : 0;
   const remain = est.remain;
   let sug = null;
-  if (n && !est.inRecovery){
+  if (n && (!est.inRecovery || est.outRush)){
     if (stowedOwn && (demand >= .9 * lift || sat || (d15 > 1.3 * dPrev && d15 >= .7 * lift)) && !(remain != null && remain < 30))
       sug = {k:"up", t:"Demand rising · lower 1 tender"};
     else if (n > 2 && ownSvc > 1 && first && now - first >= 30*60000 && now - lastChange >= 30*60000 && !sat
       && demand <= .7 * lift * (n-1) / n && d15 <= .7 * lift * (n-1) / n && !(remain != null && remain < 120))
       sug = {k:"down", t:"Low demand for 30 min · 1 tender can be hoisted"};
   }
+  if (sug && est.inRecovery && sug.k !== "up") sug = null;
   return {L, cycle, fill, n, lift, dOut, dIn, demand, sat, sug, headway: n ? cycle / n : null};
 }
 function capHTML(cap, inStats){
@@ -1591,45 +1652,51 @@ function statusHTML(day, st, est, lastSync){
       ? (st.ashore <= 0 ? `<p class="done">✓ Last tender back · tender count shows nobody ashore</p>`
          : `<p class="chk">Last tender back, but the tender count still shows <b>${num(st.ashore)}</b> ashore. Check CMC${isAdmin() ? " or Sync Ashore" : ""}.</p>`)
       : `<p class="lastt">Last tender left shore <b class="mono">${fmtT(ld.t)}</b> · ${nameHTML(ld.name)} · ${ld.pax} pax</p>`) : "";
-  if (!est.inRecovery){
-    const remind = isAdmin() && est.remain != null && est.remain > 0 && est.remain <= RECOVERY_LEAD_H * 60;
-    rec = `<div class="sec rec"><div class="sh"><span>Recovery</span><span class="phase out">Not started</span></div>
-      <p class="big">Outbound · last tender <b class="mono">${esc(day.lastTender || "—")}</b>${est.remain != null && est.remain > 0 ? ` <span class="hint">in ${fmtDur(est.remain)}</span>` : ""}</p>
-      ${remind ? `<p class="remind">Last tender in ${fmtDur(est.remain)}. Start recovery?</p>` : ""}
-      ${isAdmin() ? `<button class="btn small ${remind ? "primary" : ""}" data-act="rec-start">Start recovery</button>` : `<p class="hint">The Bridge starts recovery when guests begin returning.</p>`}
-      ${lastBox}</div>`;
-  } else {
-    let head, cls = "ok";
-    if (ld) head = "";
-    else if (!est.activeCount && est.shoreActive){ const cap = est.shoreActive * (est.perUnit || 0), short = est.trips > cap && est.remain != null && est.remain > 0;
-      cls = est.remain != null && est.remain <= 0 && est.trips ? "crit" : short ? "warn" : "ok";
-      head = est.A === 0 ? `Nobody ashore · shoretenders can be released` : `Shoretenders only · keep all <b>${est.shoreActive}</b><span class="rl">${est.trips} full trip${est.trips === 1 ? "" : "s"} still needed${short ? ` · they can make about ${cap} before the last tender: consider lowering a tender` : ""}</span>`; }
-    else if (!est.activeCount) head = "No tenders in service";
-    else if (!est.avgCap) head = "Set max loads to estimate";
-    else if (est.A === 0) head = `Nobody ashore · <b>${est.activeCount}</b> tender${est.activeCount === 1 ? "" : "s"} can be recovered`;
-    else if (est.remain != null && est.remain <= 0){ cls = "crit"; head = `Past last tender · <b>${est.trips}</b> trip${est.trips === 1 ? "" : "s"} still needed`; }
-    else if (est.peak){ cls = "warn"; head = `Keep all <b>${est.activeCount}</b> · return peak still to come`; }
-    else { cls = est.needed >= est.activeCount ? "warn" : "ok"; head = `Keep <b>${est.needed}</b> of ${est.activeCount} tenders · <b>${est.recoverable}</b> can be recovered${est.shoreActive ? ` · ${est.shoreActive} shoretender${est.shoreActive > 1 ? "s" : ""} stay` : ""}`;
-      const rl = recoverList(st, est.recoverable); if (rl.length) head += `<span class="rl">Recover first: ${rl.map(u => esc(u.full)).join(", ")}</span>`; }
-    rec = `<div class="sec rec ${cls}"><div class="sh"><span>Recovery</span><span class="phase on">Active since ${fmtT(st.recovery.since)}</span>
-        ${ld ? "" : `<button class="btn small" data-act="rec" aria-expanded="${S.recOpen}">${S.recOpen ? "Hide" : "How"}</button>`}</div>
-      ${head ? `<p class="big">${head}</p>` : ""}
-      ${!ld && est.avgCap && est.A > 0 ? `<p class="hint">${num(est.A)} ashore → ${est.trips} full trip${est.trips === 1 ? "" : "s"} · ${est.remain > 0 ? `each tender can make ${est.perUnit} more before ${esc(day.lastTender)}` : "time is up"}</p>` : ""}
-      ${lastBox}
-      ${S.recOpen && !ld ? `<ol class="how">
-        <li>People ashore: <b>${num(est.A)}</b></li>
-        <li>Load per trip: <b>${est.load ?? "—"}</b> (85% of the average max load ${est.avgCap ? Math.round(est.avgCap) : "—"}: guests reach the pier a few at a time)</li>
-        <li>Trips still needed: ${num(est.A)} ÷ ${est.load ?? "—"} → <b>${est.trips ?? "—"}</b></li>
-        <li>Cycle (round trip + time at the ship, from one departure to the next): <b>${Math.round(est.cycle)} min</b>, ${cycleTxt}</li>
-        <li>Time to last tender ${esc(day.lastTender || "")}: <b>${fmtDur(est.remain)}</b> → each tender can still make <b>${est.perUnit ?? "—"}</b> full cycles</li>
-        <li>To carry everyone ashore: ${est.final ? `${est.trips} trips + 1 sweep` : `${est.trips ?? "—"} trips ÷ ${est.perUnit ?? "—"} per tender`} → <b>${est.capNeed ?? "—"}</b> tenders</li>
-        <li>For waiting time: a tender at the pier at least every ${est.maxWait} min (${Math.round(est.cycle)} ÷ ${est.maxWait}), never more than the loads left ashore (min 2) → <b>${est.waitNeed ?? "—"}</b> tenders</li>
-        <li>${est.final ? `Final round (less than one cycle left): one trip per tender plus one sweep for late arrivals → keep the larger figure, <b>${est.needed}</b> of ${est.activeCount}` : est.peak ? `Return peak still to come: more people ashore than 2 tenders can carry in an hour, so keep all <b>${est.activeCount}</b>` : `Keep the larger of the two → <b>${est.neededAll ?? "—"}</b> boats in all`}</li>
-        <li>Shoretenders in service: <b>${est.shoreActive || 0}</b>. They stay until the end and their trips are already counted, so our tenders needed = ${est.neededAll ?? "—"} − ${est.shoreActive || 0}${est.reason === "none" ? "" : ", at least one kept for the shore party"} → keep <b>${est.needed ?? "—"}</b> of ${est.activeCount} tenders</li></ol>
-        <p class="hint">Advisory: the decision stays with the Bridge.</p>` : ""}
-      ${isAdmin() ? `<button class="linkish" data-act="rec-stop">End recovery</button>` : ""}</div>`;
+  const show = isAdmin() && (est.inRecovery || ld);
+  if (show){
+    const p = ld ? null : returnPlan(day, st, est, Date.now()), box = p && returnText(day, p), how = box && S.recOpen && p.people;
+    rec = `<div class="sec rec ${box ? box.cls : ""}">
+      ${box ? `<div class="rhead"><p class="big">${box.head}</p>${p.people ? `<button class="icon-btn hbtn" data-act="rec" aria-expanded="${!!how}" aria-label="How this is worked out">?</button>` : ""}</div>
+      ${box.hint ? `<p class="hint">${box.hint}</p>` : ""}` : ""}
+      ${lastBox}</div>${how ? `<div class="sec rechow">${returnHow(day, est, p)}</div>` : ""}`;
   }
-  return `<section class="deck${isAdmin() ? "" : " nrec"}" aria-label="Tender status">${people}${pont}${isAdmin() ? rec : ""}</section>`;
+  return `<section class="deck${show ? "" : " nrec"}" aria-label="Tender status">${people}${pont}${show ? rec : ""}</section>`;
+}
+const near5 = ms => Math.ceil(ms / 300000) * 300000;
+const nbsp = t => String(t).replace(/ /g, " ");
+const durH = min => { const h = Math.floor(min / 60), m = min % 60; return nbsp(h ? `${h} h${m ? " " + m : ""}` : `${m} min`); };
+const andList = a => a.join(", ").replace(/, ([^,]*)$/, " and $1");
+function returnText(day, p){
+  const aaMs = p.target, AA = nbsp(day.allAboard ? `All aboard ${esc(day.allAboard)}` : `Last tender ${esc(day.lastTender || "")}`), at = ms => fmtT(near5(ms));
+  const nOwn = n => `${n} tender${n === 1 ? "" : "s"}`, nSh = `${p.shore} shoretender${p.shore === 1 ? "" : "s"}`;
+  const bring = nbsp(`${num(p.people)} to bring back`);
+  const paused = p.paused.length ? `${andList(p.paused.map(u => esc(u.full)))} paused` : "";
+  const J = (...a) => a.filter(Boolean).join(" · ");
+  if (!p.people && p.onBoats) return {cls: "ok", head: `Nobody ashore · <b>${num(p.onBoats)}</b> still on tenders`, hint: `Last boat alongside about ${at(p.done)}`};
+  if (!p.people) return {cls: "ok", head: "Everyone is back", hint: p.own ? `${p.own === 1 ? "The tender" : p.own === 2 ? "Both tenders" : `All ${p.own} tenders`} can be recovered` : p.shore ? "Shoretenders can be released" : ""};
+  if (p.few) return {cls: "warn", head: `<b>${p.people}</b> still ashore`, hint: J("Check CMC", p.done != null ? `next boat back about ${at(p.done)}` : "", AA)};
+  if (p.lower) return {cls: "warn", head: `Lower <b>${p.lower}</b> more tender${p.lower > 1 ? "s" : ""}`,
+    hint: J(`All back about ${at(p.doneWith)}${p.done != null ? ` instead of ${at(p.done)}` : ""}`, paused, bring, AA)};
+  if (p.done == null) return {cls: "crit", head: "No boats in service", hint: J(bring, paused)};
+  if (aaMs == null) return {cls: "", head: `All back about <b>${at(p.done)}</b>`, hint: J(bring, "set All aboard to see if you are on time")};
+  if (p.late){ const over = Math.max(5, Math.round((near5(p.done) - aaMs) / 60000)), dep = p.dep != null && p.done > p.dep;
+    return {cls: dep ? "crit" : "warn", head: `All back about <b>${at(p.done)}</b> · ${durH(over)} after ${AA}`, hint: J(dep ? `<b>After Departure ${esc(day.departure)}</b>` : "", bring, paused || (p.idle ? "" : "all boats in use"))}; }
+  const when = `all back about ${at(p.done)} if guests are on time`;
+  if (p.tight) return {cls: "warn", head: p.boats === 1 ? "Keep the last boat in service" : `Keep all <b>${p.boats}</b> boats`, hint: J("Tight", bring, when, AA)};
+  if (p.ready.length) return {cls: "ok", head: `<b>${andList(p.ready.map(u => nbsp(esc(u.full))))}</b> can be recovered`, hint: J(`Keep ${nOwn(p.own - p.ready.length)}${p.shore ? ` + ${nSh}` : ""}`, bring, when)};
+  if (p.spare) return {cls: "ok", head: `Keep <b>${p.keep}</b> of ${p.own} tenders`, hint: J("The next empty tender at the ship can be recovered", bring, when)};
+  const n = p.boats, what = !p.shore ? "tenders" : !p.own ? "shoretenders" : "boats";
+  return {cls: "ok", head: n === 1 ? `Keep the ${p.own ? "tender" : "shoretender"} in service` : n === 2 && what !== "boats" ? `Keep both ${what}` : `Keep all <b>${n}</b> ${what}`, hint: J(p.own && p.shore ? `${nOwn(p.own)} + ${nSh}` : "", bring, when)};
+}
+function returnHow(day, est, p){
+  const ashore = p.people - p.going;
+  return `<ol class="how">
+    <li>To bring back: <b>${num(p.people)}</b>${p.going ? ` (${num(ashore)} ashore + ${num(p.going)} on the way there)` : ""}, about <b>${Math.ceil(p.people / (est.load || 145))}</b> trips of ${est.load || 145} (85% full)</li>
+    <li>Each boat: one trip about every <b>${Math.round(p.cyc)} min</b> when guests are waiting, starting from where it is now</li>
+    ${p.lower ? `<li>Lowering: ${LOWER_MIN} min to have a tender ready, ${LOWER_NEXT} more for each further one</li>` : ""}
+    ${!p.late && p.own ? `<li>A tender can be recovered only if the others still finish ${RETURN_MARGIN} min before All aboard at least 2 boats stay, and few guests are still going ashore</li>` : ""}
+    <li>If guests reach the pier late, everyone is back later</li></ol>
+    <p class="hint">Advisory: the decision stays with the Bridge.</p>`;
 }
 
 /* ---------------- stores ---------------- */
@@ -1895,7 +1962,6 @@ function makeSample(){
   ev.push(mk("note", "T15", now - 70*M, {text:"Refuel before the next run"}));
   // a realistic moment: MIDSHIP closed for swell, T11 alongside FWD, the shoretender waiting off the ship
   ev.push(mk("pontoons", null, now - 40*M, {side:"STBD", fwd:true, mid:false}));
-  ev.push(mk("recovery", null, now - 25*M, {on:true}));
   ev.push(mk("opentender", null, now - 150*M, {on:true, by:"HOTEL"}));
   ev.push(mk("status", "T14", now - 20*M, {status:"tech", text:"Bilge alarm intermittent, returning after this run"}));
   out.messages = {};
@@ -3219,7 +3285,7 @@ function legendModal(){
       <div><b class="lgnum">Aboard</b><p>Total − Ashore − On tenders. Calculated, not counted.</p></div>
       <div><b class="lgnum">Total</b><p>Guests + crew on board at the start, from the ship’s system. Reference only.</p></div>
       <div><span class="lgdots"><i class="f"></i><i class="o"></i><i class="c"></i></span><p><b>Pontoons</b>: green free, orange occupied (tender shown), grey closed. Side in use shown beside the title.</p></div>
-      <div><span class="phase on">Active</span><p><b>Recovery</b>: started by Deck when guests return in numbers. Shows how many tenders to keep and how many can be recovered. <b>How</b> shows the working.</p></div>
+      <div><b class="lgnum">Keep all 5</b><p>Appears by itself 3 hours before departure: how many tenders to keep, which one can be recovered, or when everyone will be back if running late. <b>?</b> shows the working.</p></div>
       <div><span class="lgchip lt">Last tender</span><p>Ticked on the last departure from the pier. When it is alongside, the app checks that the tender count shows nobody ashore.</p></div>
       <div><span class="lgchip ot">Open Tender</span><p>Declared by Hotel or Deck: no tender tickets needed, guests go straight to the pontoon. Valid for the rest of the day.</p></div>
       <div><span class="lgchip off">Offline</span><p>Connection lost. Numbers may be out of date; Deck entries sync when the connection returns.</p></div>
@@ -3231,7 +3297,7 @@ function legendModal(){
       <div><span class="sug up">▲ Lower 1 tender</span><p>Demand is close to the capacity, trips leave full, or demand is rising fast.</p></div>
       <div><span class="sug down">▼ Can be hoisted</span><p>Shown only after 30 min of low demand and 30 min since the last change, and not in the last 2 h before the last tender. Slow to remove, quick to add.</p></div>
       <h4>Who can do what</h4>
-      <div><b class="lgnum">Deck</b><p>Runs the operation: the board, counts, pontoons, recovery, corrections, day info and plans, ports, issues, chat.</p></div>
+      <div><b class="lgnum">Deck</b><p>Runs the operation: the board, counts, pontoons, corrections, day info and plans, ports, issues, chat.</p></div>
       <div><b class="lgnum">Hotel</b><p>Sees everything. Declares Open Tender. Uses the chat.</p></div>
       <div><b class="lgnum">Tech</b><p>Sees everything. Writes and resolves entries in the maintenance log (Tenders → All issues). Uses the chat.</p></div>
       <div><b class="lgnum">Shoreside</b><p>Sees everything, live, with reports and exports. Uses the chat. Changes nothing.</p></div>
@@ -3239,7 +3305,7 @@ function legendModal(){
       <p class="hint" style="margin:6px 0 0">Feedback from every account goes only to Admin.</p></div>`});
 }
 const HELP = {
-  log:{t:"Log", b:`<p>Every entry of today’s tender day, newest first: lowerings, departures with pax and driver, arrivals, stand-by, pontoon changes, syncs, recovery, Open Tender, notes, hoisting.</p>
+  log:{t:"Log", b:`<p>Every entry of today’s tender day, newest first: lowerings, departures with pax and driver, arrivals, stand-by, pontoon changes, syncs, Open Tender, notes, hoisting.</p>
     <ul><li><b>Filter</b> by boat with the menu at the top.</li><li>The tiles show the day so far: trips and pax each way, first lowering, last hoisting, average round trip.</li>
     <li><b>Deck</b>: <b>Edit</b> on a line corrects time, pax or driver; <b>Delete</b> removes it. All counts are recalculated from the log.</li>
     <li><b>Undo last</b> removes the most recent entry (tap twice).</li><li><b>Reset board…</b> clears the whole day (type RESET).</li>
@@ -4461,8 +4527,6 @@ document.addEventListener("click", e => {
     case "edit-day": dayModal(day()); break;
     case "sync": syncModal(); break;
     case "rec": S.recOpen = !S.recOpen; render(); break;
-    case "rec-start": addEv("recovery", null, {on:true}, null, "Recovery started"); break;
-    case "rec-stop": addEv("recovery", null, {on:false}, null, "Recovery ended"); break;
     case "legend": legendModal(); break;
     case "help": helpModal(el.dataset.k); break;
     case "rt-help": rtHelpModal(); break;
