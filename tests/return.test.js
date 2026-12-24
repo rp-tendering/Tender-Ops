@@ -21,6 +21,7 @@ function run(hm, boats, ashore, o = {}){
     if (b.where === "in"){ E(-9, {type: "depart", unit, dir: "shore", pax: 0}); E(-8, {type: "arrive", unit, at: "shore"}); E(-5, {type: "depart", unit, dir: "ship", pax: b.pax}); }
     if (b.where === "out") E(-10, {type: "depart", unit, dir: "shore", pax: b.pax});
   }
+  if (o.em) E(-3, {type: "status", unit: o.em, status: "emergency", text: ""});
   E(-1, {type: "sync", value: ashore});
   A.S.data.currentDay = day; A.S.data.issues = o.issues || [];
   const st = A.compute(day, ev.sort((a, b) => a.t - b.t)), est = A.estimate(day, st, now, []);
@@ -90,4 +91,27 @@ test("return box: shoretenders stay, small ones are counted at their own size", 
   assert.equal(r.p.shore, 2); assert.ok(r.p.ready.every(u => u.kind === "tender"));
   assert.ok(r.p.done <= at("18:15") - A.RETURN_MARGIN * M);
   assert.equal(run("16:30", [shore("Reef", 300)], 100).head, "Keep the shoretender in service");
+});
+
+test("return box: a boat in emergency makes no trips, its guests are still to bring back", () => {
+  const all = run("16:30", five(), 900), one = run("16:30", five(), 900, {em: "T17"});
+  assert.equal(one.p.own, all.p.own - 1); assert.equal(one.p.people, all.p.people); assert.ok(one.p.done >= all.p.done);
+  assert.match(one.hint, /T17 not counted \(emergency\)$|Tender 17 not counted \(emergency\)$/); assert.doesNotMatch(all.hint, /emergency/);
+  const sea = run("17:30", [own(11), own(14), own(15, "in", 93)], 0, {em: "T15"});
+  assert.equal(sea.p.people, 93); assert.equal(sea.p.emPax, 93); assert.equal(sea.p.onBoats, 0); assert.doesNotMatch(sea.head, /Nobody ashore|Everyone is back/);
+  assert.deepEqual(Array.from(sea.p.ready), [], "the two boats left stay");
+  const few = run("18:10", [own(11), own(14), own(15, "in", 5)], 0, {em: "T15"});
+  assert.equal(few.head, "5 still to bring back");
+  const out = run("16:30", [own(11), own(14), own(15), own(16, "out", 60)], 300, {em: "T16"});
+  assert.equal(out.p.people, 360, "guests on the way to shore are counted once");
+});
+
+test("emergency: details added later keep its first time; Off ship and On tenders do not change", () => {
+  const day = {id: "d", date: DATE, total: 4000, tz: 0}, t = at("12:00"), ev = [{type: "activate", unit: "T11", cap: 170, berth: "FWD"}, {type: "depart", unit: "T11", dir: "shore", pax: 93}].map((e, i) => Object.assign({id: "a" + i, c: i, t: t + i * M}, e));
+  const S1 = (id, min, status, text) => ({id, c: 10 + min, t: t + min * M, type: "status", unit: "T11", status, text});
+  const before = A.compute(day, ev), a = A.compute(day, [...ev, S1("s1", 5, "emergency", ""), S1("s2", 9, "emergency", "fire")]);
+  const f = a.units.T11.flag; assert.equal(f.since, t + 5 * M); assert.equal(f.id, "s1"); assert.equal(f.text, "fire");
+  assert.equal(a.onTenders, before.onTenders); assert.equal(a.ashore, before.ashore); assert.equal(a.aboard, before.aboard);
+  const b = A.compute(day, [...ev, S1("s1", 5, "emergency", ""), S1("s2", 9, "ok", ""), S1("s3", 12, "emergency", "")]);
+  assert.equal(b.units.T11.flag.id, "s3", "a new emergency after Normal is a new one");
 });
