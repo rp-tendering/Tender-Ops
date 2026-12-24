@@ -242,9 +242,18 @@ main{padding-block:12px 70px;display:flex;flex-direction:column;gap:12px}
 .flagl.f-emergency{background:var(--crit);color:#fff}
 .grow.fl-tech,.grow.fl-pvi{background:color-mix(in srgb,var(--warn) 9%,var(--surface));box-shadow:inset 4px 0 0 var(--warn)}
 .grow.fl-emergency{background:color-mix(in srgb,var(--crit) 10%,var(--surface));box-shadow:inset 5px 0 0 var(--crit)}
-.embar{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;background:var(--crit);color:#fff;border-radius:12px;padding:10px 16px}
-.embar > b{font-family:var(--f-display);font-size:24px;letter-spacing:.12em;text-transform:uppercase}
-@media (prefers-reduced-motion: no-preference){ .embar{animation:empulse 1.6s ease-in-out infinite} @keyframes empulse{50%{filter:brightness(1.15)}} }
+.embar{display:block;width:100%;margin:0;border:0;padding:8px 0;background:#d63031;color:#fff;text-align:left;cursor:pointer;font-size:15px}
+.embar .wrap{display:flex;align-items:center;gap:2px 16px}
+.embar .wrap > b{font-family:var(--f-display);font-size:24px;line-height:1.1;letter-spacing:.12em;text-transform:uppercase;flex:none}
+.emtx{display:flex;flex-direction:column;min-width:0}
+.emtx > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flagl.f-emergency{background:#d63031}
+.emrow{display:none}
+.emstrip{position:fixed;z-index:61;left:0;right:0;top:env(safe-area-inset-top,0px);height:23px;display:flex;align-items:center;justify-content:center;background:#d63031;color:#fff;font-family:var(--f-display);font-weight:700;font-size:15px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.modal.alertbox.al-em{--al:#d63031} .modal.alertbox.al-em header h3{color:var(--crit);text-transform:uppercase;letter-spacing:.1em}
+.emm{display:flex;flex-direction:column;gap:14px} .emm > div{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.emm > div > b{font-family:var(--f-display);font-size:38px;line-height:1;color:var(--crit)} .emm span{font-size:16px} .emm .cmq{margin:6px 0 0;align-self:stretch}
+@media (prefers-reduced-motion: no-preference){ .embar{animation:empulse 1.6s ease-in-out infinite} @keyframes empulse{50%{filter:brightness(.86)}} }
 .tok[data-act]{cursor:pointer;border-radius:10px;padding:2px 4px}
 .tok[data-act]:hover{background:color-mix(in srgb,var(--sea) 8%,transparent)}
 .eta.late,.eta.late b{color:var(--warn)}
@@ -1005,6 +1014,33 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
   .pdet > .card{min-width:0}
   .modal header .icon-btn,.modal .icon-btn[data-close]{height:40px;min-width:40px}
 }
+/* ---------- phones: emergency row, and windows with the number pad (Depart always in sight) ---------- */
+@media (max-width:760px){
+  .embar{padding:6px 0;font-size:14px} .embar .wrap{gap:0 12px} .embar .wrap > b{font-size:20px;letter-spacing:.08em}
+  .board.ro .grow.fl-emergency{grid-template-areas:"e e e e" "b s t h"} .board.ro .grow.off.fl-emergency{grid-template-areas:"e e e e" "b o o o"}
+  .emrow{display:block;grid-area:e;background:#d63031;color:#fff;padding:4px 10px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .emrow b{font-family:var(--f-display);font-size:17px;letter-spacing:.1em;text-transform:uppercase}
+  .fl-emergency .flagl.f-emergency{display:none}
+  .flagl.f-emergency{font-family:var(--f-display);font-size:11.5px;letter-spacing:0}
+}
+.gofoot{display:none}
+@media (max-width:640px){
+  .modal:has(.dform) footer{position:sticky;bottom:0;z-index:3;background:var(--surface);border-top:1px solid var(--line);padding:9px 12px 10px;flex-wrap:nowrap}
+  .modal:has(.dform) footer .btn{min-height:46px;flex:0 0 auto} .modal:has(.dform) footer .btn[type=submit]{flex:1;font-size:18px}
+  .modal .gofoot{display:inline-flex;align-items:center;justify-content:center} .modal:has(.gofoot) .ua-go{display:none}
+  .dform{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px} .dform > .dleft,.dform > .dright{display:contents}
+  .dleft > *,.dright > *{grid-column:1 / -1;order:1}
+  .dleft > .ua-title{order:-3} .dleft > .fld:has(.kpin){grid-column:1;order:-2} .dleft > .paxprev{grid-column:2;order:-1;margin:0;align-self:center}
+  .dleft > #mWarn:empty{display:none} .dleft > #mWarn{order:0}
+  .dform .dchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px} .dform .dchips::-webkit-scrollbar{display:none} .dform .dchips button{flex:none}
+  .dright > .kp{order:2} .dright > .later{order:3;margin-top:0} .dform .toggles .lastchk{padding:5px 12px}
+  .dleft > .fld:has(.kpin){flex-direction:row;flex-wrap:wrap;gap:5px 10px;align-items:baseline} .dleft > .fld:has(.kpin) > .kpin{order:1}
+  @media (max-width:389px){ .dleft > .fld:has(.kpin){column-gap:6px} .dleft > .fld:has(.kpin) > :not(.kpin){letter-spacing:0;font-size:12px} }
+}
+/* short screens (a phone browser with its bars): lower keys, so 0 and Full stay above the button */
+@media (max-width:640px) and (max-height:700px){ .dform .kp{gap:5px} .dform .kp button{min-height:41px} .dform{gap:5px 12px} .dform .kpin{min-height:0;height:52px} .dform .dchips button{min-height:30px} }
+@media (max-width:640px) and (max-height:600px){ .dform .kp{gap:4px} .dform .kp button{min-height:37px} }
+
 /* ---------- alignment pass: symbols centred in their boxes, rows on one line ---------- */
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;line-height:1}
 .icon-btn svg,.otx svg,.portbtn svg{display:block;flex:none}
@@ -1217,7 +1253,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 68;
+const APP_VERSION = 69;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1400,7 +1436,8 @@ function compute(day, events){
       case "recovery": recovery = {on: !!e.on, since: e.on ? e.t : null}; kind = "pont"; text = e.on ? "Recovery started" : "Recovery ended"; break;
       case "cap": u.cap = e.cap; text = `Max load set to ${e.cap}`; break;
       case "driver": u.driver = e.driver; text = `Driver changed to ${e.driver}`; break;
-      case "status": u.flag = e.status === "ok" ? null : {status:e.status, text:e.text || "", since:e.t}; kind = e.status === "emergency" ? "em" : "status";
+      case "status": { const w = u.flag && u.flag.status === "emergency" && e.status === "emergency" ? u.flag : null;   /* details added later: still the same emergency */
+        u.flag = e.status === "ok" ? null : {status:e.status, text:e.text || "", since: w ? w.since : e.t, id: w ? w.id : e.id}; } kind = e.status === "emergency" ? "em" : "status";
         text = e.status === "ok" ? `Status cleared · back to normal${e.late ? ` · added later · ${e.by || ""}` : ""}` : `${STATUS[e.status] || e.status}${e.text ? " · " + e.text : ""}`; changes.push(e.t); break;
       case "note": u.note = e.text || ""; text = e.text ? `Note: ${e.text}` : "Note cleared"; break;
       case "sync": { const prev = ashore;
@@ -1432,6 +1469,9 @@ function compute(day, events){
     tripsOut:s("tripsOut"), tripsBack:s("tripsBack"), paxOut:s("paxOut"), paxBack:s("paxBack"), firstLowered, lastHoisted};
 }
 const inService = u => u.active && u.berth !== "FALLS" && !u.paused;
+const isEm = u => !!(u.flag && u.flag.status === "emergency");
+/* boats the return advice can plan trips for: never one in emergency */
+const canCarry = u => inService(u) && !isEm(u);
 /* long-term: an open issue marked Out of service keeps the tender off the board until it is back in service; no red badge */
 const isOOS = i => i.status === "open" && !!i.oos;
 const oosOf = name => (S.data.issues || []).find(i => isOOS(i) && i.unitName === name) || null;
@@ -1453,7 +1493,7 @@ function dayTimes(day){
 }
 const plus1 = (day, k) => { const t = dayTimes(day)[k]; return t && t.next ? `<sup class="p1">+1</sup>` : ""; };
 function estimate(day, st, now, days = S.data.days){
-  const active = st.list.filter(inService);
+  const active = st.list.filter(canCarry);
   const caps = active.map(u => u.cap).filter(Boolean);
   const avgCap = caps.length ? caps.reduce((a,b) => a+b, 0) / caps.length : null;
   // round trip: today's logged average → previous tender day's average → 30 min default
@@ -1506,10 +1546,12 @@ function returnPlan(day, st, est, now){
   const M = 60000, DT = dayTimes(day), L = st.legs || {};
   const out = legAvg(L.tOut) ?? estRun(), inn = legAvg(L.tIn) ?? out, pier = Math.min(PIER_CAP, legAvg(L.pier) ?? 12), ship = Math.min(PIER_CAP, legAvg(L.ship) ?? 12);
   const cyc = out + pier + inn + ship, target = DT.allAboard ? DT.allAboard.ms : DT.lastTender ? DT.lastTender.ms + inn * M : null;
-  const boats = st.list.filter(inService), own = boats.filter(u => u.kind === "tender"), shore = boats.filter(u => u.kind === "shore");
+  const boats = st.list.filter(canCarry), own = boats.filter(u => u.kind === "tender"), shore = boats.filter(u => u.kind === "shore");
   const going = st.list.filter(u => u.loc === "transit" && u.dir === "shore").reduce((a, u) => a + (u.pax || 0), 0);
-  const inbound = st.list.filter(u => u.pax > 0 && ((u.loc === "transit" && u.dir === "ship") || (u.loc === "ship" && u.berth === "SB")));
-  const people = Math.max(0, st.ashore) + going, load = u => (u.cap || DEFAULT_CAP) * LOAD_FACTOR;
+  /* guests on a boat in emergency still have to be brought back, perhaps by another boat */
+  const emPax = st.list.filter(u => isEm(u) && u.loc === "transit" && u.dir === "ship").reduce((a, u) => a + (u.pax || 0), 0);
+  const inbound = st.list.filter(u => u.pax > 0 && ((u.loc === "transit" && u.dir === "ship" && !isEm(u)) || (u.loc === "ship" && u.berth === "SB")));
+  const people = Math.max(0, st.ashore) + going + emPax, load = u => (u.cap || DEFAULT_CAP) * LOAD_FACTOR;
   const first = u => { const g = (now - (u.since || now)) / M;
     return u.loc === "shore" ? Math.max(0, pier - g) : u.loc === "transit" ? (u.dir === "shore" ? Math.max(0, out - g) + pier : Math.max(0, inn - g) + ship + out + pier) : Math.max(0, ship - g) + out + pier; };
   const backNow = inbound.reduce((a, u) => Math.max(a, now + (u.loc === "ship" ? 0 : Math.max(0, inn - (now - u.since) / M) * M)), 0);
@@ -1521,9 +1563,9 @@ function returnPlan(day, st, est, now){
     while (left > 0){ q.sort((a, b) => a.t - b.t); t = q[0].t; left -= q[0].cap; q[0].t += cyc; }
     return Math.max(backNow, now + (t + inn) * M);
   };
-  const r = {people, going, target, cyc, own: own.length, shore: shore.length, boats: boats.length, spare: 0, ready: [], lower: 0, done: finish(boats),
+  const r = {people, going, emPax, em: st.list.filter(u => u.active && isEm(u)), target, cyc, own: own.length, shore: shore.length, boats: boats.length, spare: 0, ready: [], lower: 0, done: finish(boats),
     onBoats: inbound.reduce((a, u) => a + u.pax, 0), dep: DT.departure ? DT.departure.ms : null, past: est.last != null && now > est.last,
-    paused: st.list.filter(u => u.active && u.paused), idle: st.list.filter(u => u.kind === "tender" && !inService(u)).length};
+    paused: st.list.filter(u => u.active && u.paused && !isEm(u)), idle: st.list.filter(u => u.kind === "tender" && !inService(u)).length};
   r.late = !!(people && target != null && r.done != null && r.done > target);
   r.tight = !r.late && !!people && target != null && r.done != null && r.done > target - RETURN_MARGIN * M;
   r.few = people > 0 && people < RETURN_FEW && (r.late || r.past);
@@ -1616,7 +1658,7 @@ function capHTML(cap, inStats){
 function recoverList(st, k){
   if (k <= 0) return [];
   const order = {ship:0, transit:1, shore:2};
-  const own = st.list.filter(u => inService(u) && u.kind === "tender").sort((a,b) => (order[a.loc] - order[b.loc]) || ((a.loc === "transit" && a.dir === "ship") ? -1 : 1));
+  const own = st.list.filter(u => canCarry(u) && u.kind === "tender").sort((a,b) => (order[a.loc] - order[b.loc]) || ((a.loc === "transit" && a.dir === "ship") ? -1 : 1));
   const shore = st.list.filter(u => inService(u) && u.kind === "shore");
   const out = own.slice(0, Math.max(0, Math.min(k, own.length)));
   return out;
@@ -1672,26 +1714,27 @@ function returnText(day, p){
   const bring = nbsp(`${num(p.people)} to bring back`);
   const paused = p.paused.length ? `${andList(p.paused.map(u => esc(u.full)))} paused` : "";
   const J = (...a) => a.filter(Boolean).join(" · ");
-  if (!p.people && p.onBoats) return {cls: "ok", head: `Nobody ashore · <b>${num(p.onBoats)}</b> still on tenders`, hint: `Last boat alongside about ${at(p.done)}`};
-  if (!p.people) return {cls: "ok", head: "Everyone is back", hint: p.own ? `${p.own === 1 ? "The tender" : p.own === 2 ? "Both tenders" : `All ${p.own} tenders`} can be recovered` : p.shore ? "Shoretenders can be released" : ""};
-  if (p.few) return {cls: "warn", head: `<b>${p.people}</b> still ashore`, hint: J("Check CMC", p.done != null ? `next boat back about ${at(p.done)}` : "", AA)};
+  const em = p.em && p.em.length ? `${andList(p.em.map(u => nbsp(esc(u.full))))} not counted (emergency)` : "", H = (...a) => J(...a, em);
+  if (!p.people && p.onBoats) return {cls: "ok", head: `Nobody ashore · <b>${num(p.onBoats)}</b> still on tenders`, hint: H(`Last boat alongside about ${at(p.done)}`)};
+  if (!p.people) return {cls: "ok", head: "Everyone is back", hint: H(p.own ? `${p.own === 1 ? "The tender" : p.own === 2 ? "Both tenders" : `All ${p.own} tenders`} can be recovered` : p.shore ? "Shoretenders can be released" : "")};
+  if (p.few) return {cls: "warn", head: `<b>${p.people}</b> still ${p.emPax ? "to bring back" : "ashore"}`, hint: H("Check CMC", p.done != null ? `next boat back about ${at(p.done)}` : "", AA)};
   if (p.lower) return {cls: "warn", head: `Lower <b>${p.lower}</b> more tender${p.lower > 1 ? "s" : ""}`,
-    hint: J(`All back about ${at(p.doneWith)}${p.done != null ? ` instead of ${at(p.done)}` : ""}`, paused, bring, AA)};
-  if (p.done == null) return {cls: "crit", head: "No boats in service", hint: J(bring, paused)};
-  if (aaMs == null) return {cls: "", head: `All back about <b>${at(p.done)}</b>`, hint: J(bring, "set All aboard to see if you are on time")};
+    hint: H(`All back about ${at(p.doneWith)}${p.done != null ? ` instead of ${at(p.done)}` : ""}`, paused, bring, AA)};
+  if (p.done == null) return {cls: "crit", head: "No boats in service", hint: H(bring, paused)};
+  if (aaMs == null) return {cls: "", head: `All back about <b>${at(p.done)}</b>`, hint: H(bring, "set All aboard to see if you are on time")};
   if (p.late){ const over = Math.max(5, Math.round((near5(p.done) - aaMs) / 60000)), dep = p.dep != null && p.done > p.dep;
-    return {cls: dep ? "crit" : "warn", head: `All back about <b>${at(p.done)}</b> · ${durH(over)} after ${AA}`, hint: J(dep ? `<b>After Departure ${esc(day.departure)}</b>` : "", bring, paused || (p.idle ? "" : "all boats in use"))}; }
+    return {cls: dep ? "crit" : "warn", head: `All back about <b>${at(p.done)}</b> · ${durH(over)} after ${AA}`, hint: H(dep ? `<b>After Departure ${esc(day.departure)}</b>` : "", bring, paused || (p.idle ? "" : "all boats in use"))}; }
   const when = `all back about ${at(p.done)} if guests are on time`;
-  if (p.tight) return {cls: "warn", head: p.boats === 1 ? "Keep the last boat in service" : `Keep all <b>${p.boats}</b> boats`, hint: J("Tight", bring, when, AA)};
-  if (p.ready.length) return {cls: "ok", head: `<b>${andList(p.ready.map(u => nbsp(esc(u.full))))}</b> can be recovered`, hint: J(`Keep ${nOwn(p.own - p.ready.length)}${p.shore ? ` + ${nSh}` : ""}`, bring, when)};
-  if (p.spare) return {cls: "ok", head: `Keep <b>${p.keep}</b> of ${p.own} tenders`, hint: J("The next empty tender at the ship can be recovered", bring, when)};
+  if (p.tight) return {cls: "warn", head: p.boats === 1 ? "Keep the last boat in service" : `Keep all <b>${p.boats}</b> boats`, hint: H("Tight", bring, when, AA)};
+  if (p.ready.length) return {cls: "ok", head: `<b>${andList(p.ready.map(u => nbsp(esc(u.full))))}</b> can be recovered`, hint: H(`Keep ${nOwn(p.own - p.ready.length)}${p.shore ? ` + ${nSh}` : ""}`, bring, when)};
+  if (p.spare) return {cls: "ok", head: `Keep <b>${p.keep}</b> of ${p.own} tenders`, hint: H("The next empty tender at the ship can be recovered", bring, when)};
   const n = p.boats, what = !p.shore ? "tenders" : !p.own ? "shoretenders" : "boats";
-  return {cls: "ok", head: n === 1 ? `Keep the ${p.own ? "tender" : "shoretender"} in service` : n === 2 && what !== "boats" ? `Keep both ${what}` : `Keep all <b>${n}</b> ${what}`, hint: J(p.own && p.shore ? `${nOwn(p.own)} + ${nSh}` : "", bring, when)};
+  return {cls: "ok", head: n === 1 ? `Keep the ${p.own ? "tender" : "shoretender"} in service` : n === 2 && what !== "boats" ? `Keep both ${what}` : `Keep all <b>${n}</b> ${what}`, hint: H(p.own && p.shore ? `${nOwn(p.own)} + ${nSh}` : "", bring, when)};
 }
 function returnHow(day, est, p){
-  const ashore = p.people - p.going;
+  const ashore = p.people - p.going - p.emPax, parts = [`${num(ashore)} ashore`, p.going ? `${num(p.going)} on the way there` : "", p.emPax ? `${num(p.emPax)} on the boat in emergency` : ""].filter(Boolean);
   return `<ol class="how">
-    <li>To bring back: <b>${num(p.people)}</b>${p.going ? ` (${num(ashore)} ashore + ${num(p.going)} on the way there)` : ""}, about <b>${Math.ceil(p.people / (est.load || 145))}</b> trips of ${est.load || 145} (85% full)</li>
+    <li>To bring back: <b>${num(p.people)}</b>${parts.length > 1 ? ` (${parts.join(" + ")})` : ""}, about <b>${Math.ceil(p.people / (est.load || 145))}</b> trips of ${est.load || 145} (85% full)</li>
     <li>Each boat: one trip about every <b>${Math.round(p.cyc)} min</b> when guests are waiting, starting from where it is now</li>
     ${p.lower ? `<li>Lowering: ${LOWER_MIN} min to have a tender ready, ${LOWER_NEXT} more for each further one</li>` : ""}
     ${!p.late && p.own ? `<li>A tender can be recovered only if the others still finish ${RETURN_MARGIN} min before All aboard at least 2 boats stay, and few guests are still going ashore</li>` : ""}
@@ -2019,7 +2062,7 @@ function setData(d){
   if (d.currentDay && !dayTZ() && isAdmin() && DEV_TZ != null && S.tzSavedFor !== d.currentDay.id){ S.tzSavedFor = d.currentDay.id; S.store.saveDay({id: d.currentDay.id, tz: DEV_TZ}); }
   ST = d.currentDay ? compute(d.currentDay, d.events) : null; render(); refreshSheet();
   if (isAdmin() && !S.portsFilled && (d.days || []).length) setTimeout(portsBackfill, 1500);
-  setTimeout(() => { hotelAlerts(); nextPopup(); }, 0); }
+  setTimeout(() => { emergencyAlert(); hotelAlerts(); nextPopup(); }, 0); }
 
 /* ---------------- rendering ---------------- */
 function render(){
@@ -2071,7 +2114,47 @@ function headerHTML(){
       ${fsOK() ? `<button class="icon-btn fsbtn" data-act="fs" title="${fsOn() ? "Exit full screen" : "Full screen"}" aria-label="${fsOn() ? "Exit full screen" : "Full screen"}">${fsOn() ? FS_OFF : FS_ON}</button>` : ""}
       <button class="icon-btn themebtn" data-act="theme" title="${isDark() ? "Switch to light" : "Switch to dark"}" aria-label="${isDark() ? "Switch to light" : "Switch to dark"}">${isDark() ? SUN : MOON}</button>
       <span class="acct">${S.store.mode === "live" ? `<button class="chip role d-${S.role} acctbtn" data-act="acct" title="Account · sign out">${DEPT[S.role]}</button><button class="icon-btn sobtn" data-act="signout">Sign out</button>` : `<span class="chip role d-${S.role}">${DEPT[S.role]}</span>`}</span></div>
-  </div></header>${demo}${S.store.mode === "live" && d.offline ? `<div class="offbar"><div class="wrap">${d.neverOK ? "Offline · showing the last data saved on this device." : `Offline since ${fmtT(S.offlineSince || Date.now())} · showing the data as of then.`} ${isAdmin() ? "Entries are saved on this device and sync when the connection is back." : "Numbers may be out of date."}</div></div>` : ""}`;
+  </div>${emBar()}</header>${demo}${S.store.mode === "live" && d.offline ? `<div class="offbar"><div class="wrap">${d.neverOK ? "Offline · showing the last data saved on this device." : `Offline since ${fmtT(S.offlineSince || Date.now())} · showing the data as of then.`} ${isAdmin() ? "Entries are saved on this device and sync when the connection is back." : "Numbers may be out of date."}</div></div>` : ""}`;
+}
+
+/* ---------------- emergency: a red bar on every page and a pop-up for every department ---------------- */
+const emList = () => S.data.currentDay && !S.data.loading && ST ? ST.list.filter(isEm) : [];
+function emBar(){
+  const L = emList(); if (!L.length) return "";
+  return `<button type="button" class="embar" data-act="em-go" title="Show on the Board"><span class="wrap"><b>Emergency</b><span class="emtx">${L.map(u => `<span><strong>${esc(u.full)}</strong> since <strong class="mono">${fmtT(u.flag.since)}</strong>${u.flag.text ? ` · ${esc(u.flag.text)}` : ""}</span>`).join("")}</span></span></button>`;
+}
+/* seen = closed on this device, for the department signed in; whoever logs the emergency does not get the pop-up */
+const emSeenList = () => { try { return JSON.parse(lsGet("tom.emSeen") || "[]"); } catch(e){ return []; } };
+const emSeen = id => emSeenList().includes(S.role + "|" + id);
+function emMark(ids){ lsSet("tom.emSeen", JSON.stringify([...new Set([...emSeenList(), ...ids.map(id => S.role + "|" + id)])].slice(-40))); }
+/* where it is, and its pax only while it carries them (alongside, boarding is not counted yet) */
+function emWhere(u){
+  const at = !u.active ? "Not in service" : u.loc === "transit" ? (u.dir === "shore" ? "On the way to shore" : "On the way to the ship") : u.loc === "shore" ? "At the shore" : u.berth === "FALLS" ? "At the falls" : u.berth === "SB" ? "Stand-by at the ship" : `Alongside ${berthName(u.berth)}`;
+  return at + (u.paxTbd ? " · pax to confirm" : u.pax > 0 ? ` · <b>${num(u.pax)} pax on board</b>` : "");
+}
+function emergencyAlert(){
+  const root = $("#modal-root"), open = root.querySelector(".al-em"), shown = open ? open.dataset.em.split(" ") : [];
+  const list = S.role ? emList().filter(u => shown.includes(u.flag.id) || !emSeen(u.flag.id)) : [];
+  if (!list.length){ if (open) closeModal(); root.querySelectorAll(".emstrip").forEach(x => x.remove()); return; }
+  const buzz = () => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([500, 150, 500, 150, 900]); } catch(e){} };
+  const ids = list.map(u => u.flag.id), news = ids.some(id => !shown.includes(id));
+  /* never over something being entered: a red strip at the top says it now, the pop-up comes when that window is closed */
+  if (!open && root.querySelector(".modal:not(.alertbox)") && root.querySelector(".modal [type=submit], .modal [data-m]")){
+    const o = root.querySelector(".overlay"), txt = "Emergency · " + list.map(u => u.full).join(", "); let x = o.querySelector(".emstrip");
+    if (!x){ x = document.createElement("div"); x.className = "emstrip"; x.setAttribute("role", "alert"); o.appendChild(x); buzz(); }
+    x.textContent = txt; return; }
+  const body = `<div class="emm">${list.map(u => `<div><b>${esc(u.full)}</b><span>since <b class="mono">${fmtT(u.flag.since)}</b></span><span class="emw">${emWhere(u)}</span>${u.flag.text ? `<p class="cmq">${esc(u.flag.text)}</p>` : ""}</div>`).join("")}</div>`;
+  if (open && open.dataset.body === body) return;
+  const board = S.view === "board"; sheetUnit = null;
+  modal({title:"Emergency", submit: board ? "OK" : "Open Board", body,
+    onOpen: f => { alertLook(f, "em", board ? null : "Close"); const m = f.closest(".modal") || f; m.dataset.em = ids.join(" "); m.dataset.body = body; m.setAttribute("role", "alertdialog"); },
+    onSubmit: () => { if (!board) emGo(); }});
+  if (news) buzz();
+}
+const emRow = u => isEm(u) ? `<div class="emrow"><b>Emergency</b> <span class="mono">${fmtT(u.flag.since)}</span>${u.flag.text ? ` · ${esc(u.flag.text)}` : ""}</div>` : "";
+function emGo(){
+  location.hash = "board";
+  setTimeout(() => { const r = document.querySelector(".board .fl-emergency"); if (r) r.scrollIntoView({block:"center"}); }, 150);
 }
 
 /* ---------------- chat ---------------- */
@@ -2285,8 +2368,6 @@ function boardHTML(){
     ${shores.length ? shores.map(rowHTML).join("") : day.prep && (day.prepShore || []).length ? `<div class="grow"><div class="cb"></div><div class="offc" style="grid-column:2 / -1;padding:12px;color:var(--muted);font-size:13.5px">Expected: ${day.prepShore.map(x => `<b>${esc(x.name)}</b> <i>max ${x.cap}</i>`).join(" · ")} · on service at Start operation</div></div>` : `<div class="grow"><div class="cb"></div><div class="offc" style="grid-column:2 / -1;padding:12px;color:var(--muted);font-size:13.5px">No shoretenders today.</div></div>`}</section>`;
   const ot = false ? `<section class="otbar"><b>Open Tender</b><span>since <b class="mono">${fmtT(st.openTender.since)}</b> · ${esc(st.openTender.by)}</span>${canOpenTender() ? `<button class="btn small" data-act="ot-off">Cancel…</button>` : ""}</section>` : "";
   const cap = capacity(day, st, now, est);
-  const ems = st.list.filter(u => u.flag && u.flag.status === "emergency");
-  const em = ems.length ? `<section class="embar"><b>Emergency</b><span>${ems.map(u => `${esc(u.full)} since <b class="mono">${fmtT(u.flag.since)}</b>${u.flag.text ? " · " + esc(u.flag.text) : ""}`).join(" · ")}</span></section>` : "";
   const sumS = summaryOf(st);
   const statsOpen = (lsGet("tom.stats." + S.role) ?? (isAdmin() ? "1" : "0")) === "1";
   const stats = `<details class="stats" id="statsBox" ${statsOpen ? "open" : ""}><summary>Statistics</summary>${capHTML(cap, true)}<div class="sumgrid">${sumTiles(sumS)}</div></details>`;
@@ -2294,7 +2375,7 @@ function boardHTML(){
   const panel = sugBar && /<\/div><\/section>$/.test(statusPanel) ? statusPanel.replace(/<\/div><\/section>$/, sugBar + "</div></section>") : statusPanel + sugBar;
   const prepBar = day.prep ? `<section class="prepbar"><b>Preparation</b><span>Day open · operation not started${(day.prepShore || []).length ? ` · shoretenders expected: ${day.prepShore.map(x => esc(x.name)).join(", ")}` : ""}</span>${isAdmin() ? `<button class="btn small primary" data-act="op-start">Start operation…</button>` : ""}</section>` : "";
   const editBar = S.edit && isAdmin() ? `<div class="editbar"><b>Edit mode</b><span>Tap a tender, or the column where it really is, to correct its position.</span><button class="btn small" data-act="editmode">Done</button></div>` : "";
-  return `<div class="pinwrap${pinned() ? " pinned" : ""}">${dayline}${prepBar}${em}${ot}${panel}${editBar}</div>` + board + stats;
+  return `<div class="pinwrap${pinned() ? " pinned" : ""}">${dayline}${prepBar}${ot}${panel}${editBar}</div>` + board + stats;
 }
 
 function rowHTML(u){
@@ -2306,8 +2387,8 @@ function rowHTML(u){
       ${u.flag ? `<span class="flagl f-${u.flag.status}">${u.flag.status === "emergency" ? `<span><span class="sq">■ </span>EMERGENCY</span>` : u.flag.status === "pvi" ? `<span><span class="sq">■ </span>PVI/PDI</span>` : `<span><span class="sq">■ </span>Technical issue</span>`}${u.flag.text ? `<em>${esc(u.flag.text)}</em>` : ""}</span>` : ""}
       ${openIs || u.note || (oos && u.active) ? `<span class="marks">${oos && u.active ? `<span class="oos">⛔ out of service</span>` : ""}${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt">✎ note</span>` : ""}</span>` : ""}</button>`;
   if (!u.active){
-    if (oos) return `<div class="grow off oosrow">${cb}<div class="offc">${boatSVG(false, "muted", u.num)}<div><b>Out of service</b></div></div><div class="ca"></div></div>`;
-    return `<div class="grow off">${cb}<div class="offc"${isAdmin() ? ` role="button" tabindex="0" data-act="${S.edit ? "fixcell" : "unit"}" data-col="ship" data-u="${u.id}" title="Tap to lower"` : ""}>${boatSVG(false, "muted" + (u.kind === "shore" ? " shore" : ""), u.num)}<div><b>Not in service</b><div>${u.hoisted ? "Hoisted " + fmtT(u.hoisted) : u.kind === "tender" ? "Stowed" : "Released"}</div></div></div>
+    if (oos) return `<div class="grow off oosrow${isEm(u) ? " fl-emergency" : ""}">${emRow(u)}${cb}<div class="offc">${boatSVG(false, "muted", u.num)}<div><b>Out of service</b></div></div><div class="ca"></div></div>`;
+    return `<div class="grow off${isEm(u) ? " fl-emergency" : ""}">${emRow(u)}${cb}<div class="offc"${isAdmin() ? ` role="button" tabindex="0" data-act="${S.edit ? "fixcell" : "unit"}" data-col="ship" data-u="${u.id}" title="Tap to lower"` : ""}>${boatSVG(false, "muted" + (u.kind === "shore" ? " shore" : ""), u.num)}<div><b>Not in service</b><div>${u.hoisted ? "Hoisted " + fmtT(u.hoisted) : u.kind === "tender" ? "Stowed" : "Released"}</div></div></div>
       <div class="ca">${isAdmin() ? `<button class="btn" data-act="activate" data-u="${u.id}">${u.kind === "tender" ? "Lower" : "Return"}</button>` : ""}</div></div>`;
   }
   const since = u.since ? `${fmtT(u.since)} · ${fmtShort((now - u.since) / 60000)}` : "";
@@ -2341,7 +2422,7 @@ function rowHTML(u){
     else if (u.loc === "shore") acts = B("depart-ship", "Depart → Ship", "primary");
   }
   const ec = col => S.edit && isAdmin() ? ` data-act="fixcell" data-u="${u.id}" data-col="${col}" role="button" tabindex="0"` : "";
-  return `<div class="grow${u.flag ? " fl-" + u.flag.status : ""}${S.edit && isAdmin() ? " editing" : ""}">${cb}<div class="cs"${ec("ship")}>${cell("ship")}</div><div class="ct"${ec("transit")}>${cell("transit")}</div><div class="ch"${ec("shore")}>${cell("shore")}</div><div class="ca">${acts}</div></div>`;
+  return `<div class="grow${u.flag ? " fl-" + u.flag.status : ""}${S.edit && isAdmin() ? " editing" : ""}">${emRow(u)}${cb}<div class="cs"${ec("ship")}>${cell("ship")}</div><div class="ct"${ec("transit")}>${cell("transit")}</div><div class="ch"${ec("shore")}>${cell("shore")}</div><div class="ca">${acts}</div></div>`;
 }
 
 /* log order: tap "Time" to switch newest first / oldest first. Today's log remembers it on this device */
@@ -2570,9 +2651,10 @@ function modal({title, body, submit="Save", danger=false, onSubmit, extra="", on
   /* on touch screens only the number pad field takes focus, so the system keyboard does not pop up */
   if (first && !form.dataset.nofocus && (first.classList.contains("kpin") || matchMedia("(hover: hover) and (pointer: fine)").matches)) setTimeout(() => first.focus(), 30);
 }
-function closeModal(){ const wasHotel = !!document.querySelector("#modal-root .al-ot, #modal-root .al-tb"); $("#modal-root").innerHTML = ""; sheetUnit = null; clearTimeout(S.nextPopT); S.nextPopT = setTimeout(() => nextPopup(wasHotel), 400); }
-/* pop-ups never stack: one at a time, the next waiting one shows when the window is closed, in this order: Hotel (Open Tender / All tours back), sync reminder, chat */
+function closeModal(){ const emo = document.querySelector("#modal-root .al-em"); if (emo) emMark(emo.dataset.em.split(" ")); const wasHotel = !!document.querySelector("#modal-root .al-ot, #modal-root .al-tb"); $("#modal-root").innerHTML = ""; sheetUnit = null; clearTimeout(S.nextPopT); S.nextPopT = setTimeout(() => nextPopup(wasHotel), 400); }
+/* pop-ups never stack: one at a time, the next waiting one shows when the window is closed, in this order: emergency, Hotel (Open Tender / All tours back), sync reminder, chat */
 function nextPopup(skipHotel){
+  emergencyAlert();
   if (!S.role || S.data.loading || $("#modal-root").children.length) return;
   if (!skipHotel) hotelAlerts();
   if (!$("#modal-root").children.length) syncReminder();
@@ -2786,8 +2868,9 @@ function departForm(u, dir){
   const open = f => {
     const upd = () => { const p = Math.max(0, parseInt(f.querySelector("#mPax").value || "0", 10) || 0); f.querySelector("#pv").innerHTML = ringSVG(p, u.cap, 96);
       f.querySelector("#mWarn").innerHTML = paxWarn(p, u.cap) || (!isShore && p > st.ashore ? `<div class="warnbox">More than the ${num(st.ashore)} counted ashore. Check the number or Sync.</div>` : ""); };
-    f.querySelector("#mPax").addEventListener("input", upd);
-    const lb = f.querySelector("#mLater"); if (lb) lb.addEventListener("click", () => { f.dataset.later = "1"; f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event("submit", {cancelable:true})); });
+    const lb = f.querySelector("#mLater"), showLater = () => { if (lb) lb.style.visibility = f.querySelector("#mPax").value === "" ? "" : "hidden"; };
+    f.querySelector("#mPax").addEventListener("input", () => { upd(); showLater(); }); showLater();
+    if (lb) lb.addEventListener("click", () => { f.dataset.later = "1"; f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event("submit", {cancelable:true})); });
   };
   const submit = f => {
     if (movedOn(u)) return false;
@@ -2969,7 +3052,7 @@ function unitModal(u){
         sheetAct(u, m);
       })); },
     onSubmit: F ? F.submit : null});
-  const go = $("#modal-root .ua-go"); if (go){ const ft = $("#modal-root footer button[type=submit]"); if (ft) ft.remove(); }
+  const go = $("#modal-root .ua-go"); if (go){ const ft = $("#modal-root footer button[type=submit]"); if (ft){ if ($("#modal-root .dform")) ft.classList.add("gofoot"); else ft.remove(); } }
 }
 function activateModal(u, sure){
   const tender = u.kind === "tender", oos = tender && !sure ? oosOf(u.name) : null;
@@ -3277,7 +3360,7 @@ function legendModal(){
       <div><span class="lgmarks"><span class="iss">⚠ 1 issue</span> <span class="nt">✎ note</span></span><p>Open defect or a note on that tender. Tap the tender’s name to read it.</p></div>
       <div><span class="flagl f-tech">■ Technical issue</span><p>The tender has a defect but stays in service. Amber row, visible to all.</p></div>
       <div><span class="flagl f-pvi">■ PVI/PDI</span><p>Incident on board. The tender stays on the board with its pax until Deck hoists it or clears the status.</p></div>
-      <div><span class="flagl f-emergency">■ EMERGENCY</span><p>Red row and red banner for everyone, with the time.</p></div>
+      <div><span class="flagl f-emergency">■ EMERGENCY</span><p>Red row, a red bar on every page and a pop-up for every department. The return advice does not count this boat; its pax still count.</p></div>
       <h4>Status panel</h4>
       <div><b class="lgnum">Ashore</b><p>Pax landed minus pax brought back. <b>Sync</b> replaces it with the official CMC count; later trips continue from there.</p></div>
       <div><b class="lgnum">On tenders</b><p>Pax underway plus pax waiting on a tender in stand-by.</p></div>
@@ -3447,7 +3530,8 @@ function statusModal(u){
       ${sh ? "" : `<label class="toggles"><label><input type="checkbox" id="mStLog" ${canIssues() ? "checked" : "disabled"}>Also add to the maintenance log (technical issue)</label></label>`}${timeField("mT")}`,
     onOpen: f => { f.dataset.nofocus = 1; bindChoice(f, "mSt"); },
     onSubmit: f => { const v = f.querySelector("#mSt").dataset.val, tx = f.querySelector("#mStx").value.trim(), t = readTime(f, "mT"); if (t == null) return false;
-      addEv("status", u.id, {status:v, text:tx}, t, v === "ok" ? `${u.full} back to normal` : `${u.full} · ${STATUS[v]}`);
+      const se = addEv("status", u.id, {status:v, text:tx}, t, v === "ok" ? `${u.full} back to normal` : `${u.full} · ${STATUS[v]}`);
+      if (v === "emergency") emMark([isEm(u) ? u.flag.id : se.id]);
       if (v === "tech" && f.querySelector("#mStLog") && f.querySelector("#mStLog").checked && tx) S.store.saveIssue({id:"i" + uid(), unitName:u.name, category:"Other", text:tx, t, status:"open", port:day().port, dayId:day().id}); }});
 }
 function refreshSheet(){ /* keep an open sheet static; data refresh is shown on the board */ }
@@ -4481,6 +4565,7 @@ document.addEventListener("click", e => {
   const act = el.dataset.act, u = el.dataset.u && ST ? ST.units[el.dataset.u] : null;
   keepAwake();
   switch (act){
+    case "em-go": emGo(); break;
     case "tz": tzModal(); break;
     case "editmode": S.edit = !S.edit; render(); break;
     case "fixcell": fixModal(u, el.dataset.col); break;
@@ -4497,7 +4582,7 @@ document.addEventListener("click", e => {
     case "theme": { lsSet("tb.theme", isDark() ? "light" : "dark"); applyTheme(); render(); break; }
     case "signout": { visitEnd(true); S.store.signOut(); } break;
     case "acct": acctModal(el); break;
-    case "demo-role": if (S.demo && el.dataset.r === "admin") break; S.role = el.dataset.r; render(); break;
+    case "demo-role": if (S.demo && el.dataset.r === "admin") break; S.role = el.dataset.r; render(); setTimeout(emergencyAlert, 300); break;
     case "demo-reset": S.store.reset(); ST = null; toast(S.demo ? "Demo started over" : "Sample data reloaded"); break;
     case "demo-start": startDemo(); break;
     case "demo-exit": exitDemo(); break;
