@@ -3716,9 +3716,9 @@ function techToLog(u, tx, t){
   S.store.saveIssue({id, unitName:u.name, category:"Other", text:tx || name, t, status:"open", port:day().port, dayId:day().id});
   return {iss:id, issNew:true};
 }
-/* kind of emergency: written in front of the details, so bar, pop-up, Board, Log and reports all show it; "Other" leaves only the details */
-const EM_TYPES = ["Man overboard","Fire / smoke","Medical","Water ingress","Collision","Grounding","Engine / steering","Other"];
-const emSplit = text => { const k = EM_TYPES.find(x => x !== "Other" && (text === x || String(text || "").startsWith(x + " · "))); return k ? {type:k, rest:text.slice(k.length + 3)} : {type:"Other", rest:text || ""}; };
+/* kind of emergency: written in front of the details, so bar, pop-up, Board, Log and reports all show it */
+const EM_TYPES = ["Engine fire","Collision","Grounding","Man overboard","Loss of steering","Loss of propulsion","Flooding","Medical emergency"];
+const emSplit = text => { const k = EM_TYPES.find(x => text === x || String(text || "").startsWith(x + " · ")); return k ? {type:k, rest:text.slice(k.length + 3)} : {type:"", rest:text || ""}; };
 /* one window for every problem of a tender in service; a technical issue is also written in the maintenance log */
 function statusModal(u){
   const cur = u.flag ? u.flag.status : "", sh = u.kind === "shore", em = isEm(u) ? emSplit(u.flag.text) : null;
@@ -3736,7 +3736,7 @@ function statusModal(u){
       if (!v){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Choose the kind of problem.</div>`; return false; }
       if (v === "emergency"){ const b = f.querySelector('#mEmT [aria-pressed="true"]');
         if (!b){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Choose the type of emergency.</div>`; f.querySelector("#mWarn").scrollIntoView({block:"nearest"}); return false; }
-        if (b.dataset.em !== "Other") tx = b.dataset.em + (tx ? " · " + tx : ""); }
+        tx = b.dataset.em + (tx ? " · " + tx : ""); }
       const t = readTime(f, "mT"); if (t == null) return false;
       const ex = {status:v, text:tx};
       if (v === "tech" && !sh) Object.assign(ex, techToLog(u, tx, t));
