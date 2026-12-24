@@ -20,6 +20,18 @@ Se questo momento non arriva entro 15 minuti (per esempio su un tablet usato di 
 
 Consiglio: pubblicare a giornata chiusa, così gli aggiornamenti arrivano a operazioni ferme.
 
+## Apertura senza internet
+
+Ogni dispositivo tiene una copia dell'app (`sw.js`, creato in pubblicazione). La copia si prepara da sola la prima volta che
+l'app si apre con internet, e si aggiorna a ogni versione nuova o ripristinata.
+
+- Con internet l'app arriva sempre dal sito, quindi aggiornamenti e ripristini funzionano come sopra.
+- Senza internet si apre la copia, con gli ultimi dati ricevuti. Le registrazioni partono quando torna la linea.
+- Serve aver già fatto l'accesso su quel dispositivo: senza internet non si può entrare con la password.
+
+Per togliere la copia da tutti i dispositivi: in `.github/scripts/prepara.js` mettere `COPIA_OFFLINE = false` e pubblicare.
+I dati non vengono toccati.
+
 ## Storico delle versioni
 
 Ogni pubblicazione viene salvata nella pagina **Releases** del repository con il numero dell'app (`v33`, `v34`…, lo stesso
