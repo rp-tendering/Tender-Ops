@@ -1276,7 +1276,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 75;
+const APP_VERSION = 76;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1462,7 +1462,7 @@ function compute(day, events){
       case "cap": u.cap = e.cap; text = `Max load set to ${e.cap}`; break;
       case "driver": u.driver = e.driver; text = `Driver changed to ${e.driver}`; break;
       case "status": { const w = u.flag && u.flag.status === "emergency" && e.status === "emergency" ? u.flag : null;   /* details added later: still the same emergency */
-        u.flag = e.status === "ok" ? null : {status:e.status, text:e.text || "", since: w ? w.since : e.t, id: w ? w.id : e.id}; } kind = e.status === "emergency" ? "em" : "status";
+        u.flag = e.status === "ok" ? null : {status:e.status, text:e.text || "", since: w ? w.since : e.t, id: w ? w.id : e.id, iss: e.iss || null}; } kind = e.status === "emergency" ? "em" : "status";
         text = e.status === "ok" ? `Status cleared · back to normal${e.late ? ` · added later · ${e.by || ""}` : ""}` : `${STATUS[e.status] || e.status}${e.text ? " · " + e.text : ""}`; changes.push(e.t); break;
       case "note": u.note = e.text || ""; text = e.text ? `Note: ${e.text}` : "Note cleared"; break;
       case "sync": { const prev = ashore;
@@ -2798,7 +2798,7 @@ function toast(msg, undoId){
   const t = $("#toast"); toastUndo = undoId || null;
   t.innerHTML = `<span>${esc(msg)}</span>${undoId ? `<button type="button" id="toastUndo">Undo</button>` : ""}`;
   t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; toastUndo = null; }, undoId ? 7000 : 3200);
-  const b = $("#toastUndo"); if (b) b.addEventListener("click", () => { if (toastUndo && day()){ S.store.deleteEvent(day().id, toastUndo); t.hidden = true; toastUndo = null; toast("Undone"); } });
+  const b = $("#toastUndo"); if (b) b.addEventListener("click", () => { if (toastUndo && day()){ const ev = S.data.events.find(x => x.id === toastUndo); if (ev && ev.issNew) S.store.deleteIssue(ev.iss); S.store.deleteEvent(day().id, toastUndo); t.hidden = true; toastUndo = null; toast("Undone"); } });
 }
 let wakeLock = null;
 async function keepAwake(){ try { if ("wakeLock" in navigator && document.visibilityState === "visible" && !wakeLock){ wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => wakeLock = null); } } catch(e){} }
@@ -3462,7 +3462,7 @@ function sheetAct(u, m){
     onSubmit: f2 => { if (movedOn(u)) return false; const nb = f2.querySelector("#mBerth").dataset.val; if (nb !== u.berth) addEv("berth", u.id, {berth: nb}, clock(), `${u.full} → ${berthName(nb)}`); }});
   if (m === "driver") simpleModal(`${u.full} · Driver`, "Driver", "text", u.driver, v => addEv("driver", u.id, {driver: v}), true);
   if (m === "cap") simpleModal(`${u.full} · Max load`, "Max load (pax)", "number", u.cap ?? "", v => addEv("cap", u.id, {cap: Math.max(1, parseInt(v, 10) || 1)}));
-  if (m === "issue") issueModal(null, u.name, "");
+  if (m === "issue") issueModal(null, u.name, true);
   if (m === "status") statusModal(u);
   if (m === "plan") planModal(u);
   if (m === "fixpax") fixPaxModal(u);
@@ -3576,7 +3576,7 @@ const HELP = {
     <li><b>Deck</b>: <b>Edit port</b> changes name, VHF, UHF, run distance and notes. <b>Admin</b> can also delete a port or merge two ports written differently. <b>Edit</b> next to Shoretenders adds, removes or corrects them.</li></ul>`},
   issues:{t:"All issues · maintenance log", b:`<p>A permanent record of tender defects and the work done, kept across days.</p>
     <ul><li><b>Report issue</b> (Deck, Tech): boat, category, date, time and what happened.</li>
-    <li><b>Report problem</b> (Deck, on the tender’s card on the Board): Emergency, Technical issue and PVI/PDI are shown to all; <b>Defect to log</b> only writes here.</li>
+    <li><b>Report problem</b> (Deck, on the tender’s card on the Board): Emergency, Technical issue and PVI/PDI are shown to all. A <b>Technical issue</b> is also written here.</li>
     <li><b>Resolve</b>: write what was done; the time is recorded. Also from the Board: tap the tender. <b>Reopen</b> if it comes back.</li>
     <li>Filter by boat and status to see one tender’s history. <i>Seen N× before</i> flags a repeat of the same category on that boat.</li>
     <li>Boats with an open issue show ⚠ on the Board. Hotel can read but not write.</li>
@@ -3703,25 +3703,32 @@ function fixPaxModal(u){
     onSubmit: f => { const v = f.querySelector("#mPax").value; if (v === "" || isNaN(+v)){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number of pax.</div>`; return false; }
       const n = Math.max(0, Math.round(+v)); if (!paxOK(f, "mPax", n, u.cap)) return false; if (tbd || n !== (e.pax ?? 0)){ S.store.updateEvent(day().id, e.id, {pax: n, paxTbd: false}); toast(tbd ? `${u.full} · ${n} pax confirmed` : `${u.full} · pax corrected ${e.pax ?? 0} → ${n}`); } }});
 }
-/* one window for every problem of a tender in service: the three statuses shown on the board, or a defect for the maintenance log only */
+/* the technical issue of the board in the maintenance log: a new entry, or the same one when only the details of the status change */
+function techToLog(u, tx, t){
+  const cur = u.flag && u.flag.status === "tech" ? u.flag : null, name = "Technical issue";
+  const i = cur ? S.data.issues.find(x => x.status === "open" && x.unitName === u.name && (cur.iss ? x.id === cur.iss : x.text === cur.text)) : null;
+  if (i){ if (tx && tx !== i.text && i.text === (cur.text || name)) S.store.saveIssue({id:i.id, text:tx}); return {iss:i.id}; }
+  const id = "i" + uid();
+  S.store.saveIssue({id, unitName:u.name, category:"Other", text:tx || name, t, status:"open", port:day().port, dayId:day().id});
+  return {iss:id, issNew:true};
+}
+/* one window for every problem of a tender in service; a technical issue is also written in the maintenance log */
 function statusModal(u){
   const cur = u.flag ? u.flag.status : "", sh = u.kind === "shore";
   const opt = (v, l, d) => `<button type="button" data-berth="${v}" aria-pressed="${cur === v}">${l}<small>${d}</small></button>`;
   modal({title:`${u.full} · ${u.flag ? "Problem" : "Report problem"}`, submit: u.flag ? "Save" : "Report",
-    body:`<div class="choice" id="mSt" data-val="${cur}" style="grid-template-columns:1fr 1fr">${opt("emergency","Emergency","red alert to all")}${opt("tech","Technical issue", sh ? "shown to all · their own maintenance" : "stays in service, shown to all")}${opt("pvi","PVI/PDI", sh ? "shown to all · release when convenient" : "shown to all; hoist when convenient")}${sh ? "" : `<button type="button" id="mDef">Defect to log<small>maintenance log only, no alert</small></button>`}${u.flag ? opt("ok","Back to normal","problem over").replace("<button ", `<button style="grid-column:1/-1" `) : ""}</div>
+    body:`<div class="choice" id="mSt" data-val="${cur}" style="grid-template-columns:1fr 1fr">${opt("emergency","Emergency","red alert to all").replace("<button ", `<button style="grid-column:1/-1" `)}${opt("tech","Technical issue", sh ? "shown to all · their own maintenance" : "shown to all and in the maintenance log")}${opt("pvi","PVI/PDI", sh ? "shown to all · release when convenient" : "shown to all; hoist when convenient")}${u.flag ? opt("ok","Back to normal","problem over").replace("<button ", `<button style="grid-column:1/-1" `) : ""}</div>
       <label class="fld"><span>Details</span><input id="mStx" value="${esc(u.flag ? u.flag.text : "")}" placeholder="e.g. port engine overheating, returning to ship"></label>
-      ${sh ? "" : `<label class="toggles" id="mStLogL"><label><input type="checkbox" id="mStLog" ${canIssues() ? "checked" : "disabled"}>Also add to the maintenance log (write the details)</label></label>`}${timeField("mT")}<div id="mWarn"></div>`,
+      ${timeField("mT")}<div id="mWarn"></div>`,
     onOpen: f => { f.dataset.nofocus = 1; bindChoice(f, "mSt");
-      const box = f.querySelector("#mSt"), logL = f.querySelector("#mStLogL"), def = f.querySelector("#mDef");
-      const upd = () => { if (logL) logL.style.display = box.dataset.val === "tech" ? "" : "none"; if (box.dataset.val) f.querySelector("#mWarn").innerHTML = ""; };
-      box.addEventListener("click", upd); upd();
-      if (def) def.addEventListener("click", e => { e.stopPropagation(); issueModal(null, u.name, u.flag ? "" : f.querySelector("#mStx").value.trim()); }); },
+      f.querySelector("#mSt").addEventListener("click", () => { if (f.querySelector("#mSt").dataset.val) f.querySelector("#mWarn").innerHTML = ""; }); },
     onSubmit: f => { const v = f.querySelector("#mSt").dataset.val, tx = f.querySelector("#mStx").value.trim();
       if (!v){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Choose the kind of problem.</div>`; return false; }
       const t = readTime(f, "mT"); if (t == null) return false;
-      const se = addEv("status", u.id, {status:v, text:tx}, t, v === "ok" ? `${u.full} back to normal` : `${u.full} · ${STATUS[v]}`);
-      if (v === "emergency") emMark([isEm(u) ? u.flag.id : se.id]);
-      if (v === "tech" && f.querySelector("#mStLog") && f.querySelector("#mStLog").checked && tx) S.store.saveIssue({id:"i" + uid(), unitName:u.name, category:"Other", text:tx, t, status:"open", port:day().port, dayId:day().id}); }});
+      const ex = {status:v, text:tx};
+      if (v === "tech" && !sh) Object.assign(ex, techToLog(u, tx, t));
+      const se = addEv("status", u.id, ex, t, v === "ok" ? `${u.full} back to normal` : `${u.full} · ${STATUS[v]}`);
+      if (v === "emergency") emMark([isEm(u) ? u.flag.id : se.id]); }});
 }
 function refreshSheet(){ /* keep an open sheet static; data refresh is shown on the board */ }
 function simpleModal(title, label, type, value, apply, drivers, canEmpty){
@@ -3774,7 +3781,7 @@ function readDateTime(f){
   if (t > clock() + T_AHEAD){ timeErr(el, `${dLabel(t, {day:"numeric", month:"short"})} ${hm} is still to come. Check date and time.`); return null; }
   return t;
 }
-function issueModal(existing, unitName, text0){
+function issueModal(existing, unitName, fromCard){
   const i = existing || {};
   const units = issueUnits(), t = i.t ?? clock();
   modal({title: existing ? `Edit issue · ${fullName(i.unitName)}` : "Report issue", submit: existing ? "Save" : "Log issue",
@@ -3782,8 +3789,8 @@ function issueModal(existing, unitName, text0){
     body: `<div class="two"><label class="fld"><span>Unit</span><select id="mU">${units.map(n => `<option value="${esc(n)}" ${(i.unitName || unitName) === n ? "selected" : ""}>${esc(fullName(n))}</option>`).join("")}</select></label>
       <label class="fld"><span>Category</span><select id="mCat">${CATEGORIES.map(c => `<option ${i.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label></div>
       <div class="two"><label class="fld"><span>Date</span><input id="mD" type="date" value="${ymd(t)}"></label><label class="fld"><span>Time (24h)</span>${hmInput("mTi", fmtT(t))}</label></div>
-      <label class="fld"><span>Description</span><textarea id="mTx" required placeholder="What happened, and what was done">${esc(i.text || text0 || "")}</textarea></label>
-      ${existing ? "" : `<p class="hint" style="margin:0">Maintenance log only: the status on the Board does not change.${isAdmin() && text0 == null ? " For an emergency, tap the tender on the Board, then <b>Report problem</b>." : ""}</p>`}
+      <label class="fld"><span>Description</span><textarea id="mTx" required placeholder="What happened, and what was done">${esc(i.text || "")}</textarea></label>
+      ${existing ? "" : `<p class="hint" style="margin:0">Maintenance log only: the status on the Board does not change.${isAdmin() && !fromCard ? " For an emergency, tap the tender on the Board, then <b>Report problem</b>." : ""}</p>`}
       ${isAdmin() && (!existing || existing.status === "open") ? `<label class="toggles"><label><input type="checkbox" id="mOos" ${i.oos ? "checked" : ""}><span><b>Out of service</b> (long-term): the tender stays off the board, greyed, with no red alert, until <b>Back in service</b></span></label></label>` : ""}
       ${existing && existing.status === "resolved" ? `<label class="fld"><span>Resolution</span><textarea id="mRes">${esc(i.resolution || "")}</textarea></label>` : ""}<div id="mWarn"></div>`,
     onOpen: f => { f.dataset.nofocus = 1; const b = f.querySelector("#mDel"); if (b) b.addEventListener("click", () => {
@@ -3811,7 +3818,8 @@ function resolveModal(i){
     onSubmit: f => { const at = readDateTime(f); if (at == null) return false;
       S.store.saveIssue({id:i.id, status:"resolved", resolution: f.querySelector("#mRes").value.trim(), resolvedAt: at});
       const cb = f.querySelector("#mBack"), u = cb && cb.checked ? flaggedUnit(i.unitName) : null;
-      if (u){ addEv("status", u.id, {status:"ok", text:""}, ymd(at) === day().date ? at : clock(), `${u.full} back to normal`); toast(`Issue resolved · ${u.full} back to normal`); }
+      if (u){ const last = Math.max(0, ...S.data.events.filter(e => e.type === "status" && e.unit === u.id).map(e => e.t));
+        addEv("status", u.id, {status:"ok", text:""}, Math.max(ymd(at) === day().date ? at : clock(), last + 1), `${u.full} back to normal`); toast(`Issue resolved · ${u.full} back to normal`); }
       else toast("Issue resolved"); }});
 }
 /* Out of service → Back in service: closes the long-term issue; the tender shows again as Stowed and can be lowered */
