@@ -944,6 +944,17 @@ body.kb-open .modal{max-height:calc(var(--vvh, 100vh) - 12px);overflow-y:auto}
 .rp-times.fl i{display:block;margin-left:0}
 
 .opt th.r{text-align:right}
+/* Day report: this visit against the last one in the same port */
+.cmpt{font-variant-numeric:tabular-nums}
+.tablebox:has(.cmpt){max-width:760px}
+.cmpt th:not(:first-child),.cmpt td:not(:first-child){text-align:right;white-space:nowrap}
+.cmpt td{vertical-align:top}
+.cmpt td b{font-size:15px}
+.cmpt td.was{color:var(--muted)}
+.cmpt td small,.cmpt th small{display:block;font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted)}
+.cmpt tr.grp td{background:var(--surface-2);font-weight:700;font-size:12.5px;color:var(--muted)}
+@media (max-width:760px){ .cmpt td,.cmpt th{padding-inline:5px} .cmpt th{letter-spacing:.02em} .cmpt td:first-child{padding-left:10px} .cmpt td:last-child,.cmpt th:last-child{padding-right:10px} .tablebox .cmpt td:first-child{min-width:0} .cmpt td small,.cmpt th small{font-size:11px} }
+@media (max-width:360px){ .cmpt th{font-size:11px;letter-spacing:0} .cmpt td,.cmpt th{padding-inline:3px} .cmpt td:first-child{padding-left:8px} .cmpt td:last-child,.cmpt th:last-child{padding-right:8px} .cmpt th:not(:first-child),.cmpt td small{white-space:normal} }
 .opt td.ul{white-space:nowrap}
 .opt td.ul small{color:var(--muted);margin-left:2px}
 .opt tr.shore td{color:inherit}
@@ -1203,7 +1214,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 64;
+const APP_VERSION = 65;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -3490,7 +3501,7 @@ function repDays(){ return (S.data.days || []).slice().sort((a, b) => (b.date ||
 function repDay(){ return (S.data.days || []).find(d => d.id === S.rep.id) || null; }
 function repEvents(){ const d = repDay(); if (!d) return null; return S.data.currentDay && S.data.currentDay.id === d.id ? (S.data.loading ? null : S.data.events) : S.rep.ev; }
 async function repLoad(id){
-  S.rep.id = id; S.rep.ev = null; S.rep.unit = "all"; S.rep.kind = "all"; S.rep.q = ""; render();
+  S.rep.id = id; S.rep.ev = null; S.rep.unit = "all"; S.rep.kind = "all"; S.rep.q = ""; S.cmp = null; render();
   const d = repDay(); if (!d) return;
   if (!(S.data.currentDay && S.data.currentDay.id === id)){ try { const ev = await S.store.getEvents(id); if (S.rep.id === id){ S.rep.ev = ev; } sumSave(d, ev); } catch(e){ S.rep.ev = []; } }
   if (S.view === "reports") render();
@@ -3600,6 +3611,7 @@ function reportsHTML(){
     ${repCountScreen(R)}
     <div class="rp-sec"><h3>Issues <small>${R.issues.length ? R.issues.length + " reported" : "none reported"}</small></h3>
       ${R.issues.length ? `<div class="rp-iss">${R.issues.map(i => `<div><span class="mono">${fmtT(i.t)}</span><b>${esc(fullName(i.unitName))}</b><div><span class="cat">${esc(i.category)}</span><p>${esc(i.text)}</p>${i.status === "resolved" ? `<div class="res">${i.resolvedAt ? fmtT(i.resolvedAt) + " · " : ""}${esc(i.resolution || "Resolved")}</div>` : ""}</div><span class="status ${i.status}">${i.status}</span></div>`).join("")}</div>` : `<p class="rp-empty">No issues reported on this day.</p>`}</div>
+    ${visitCmpHTML(R)}
     <div class="rp-sec"><h3>Log</h3>
       <div class="rp-flt"><span class="lbl">Unit</span>${[["all","All"], ...unitNames.map(n => [n, n])].map(([v, l]) => `<button class="fchip" data-act="rep-unit" data-v="${esc(v)}" aria-pressed="${S.rep.unit === v}">${esc(l)}</button>`).join("")}</div>
       <div class="rp-flt"><span class="lbl">Type</span>${REP_KINDS.map(([v, l]) => `<button class="fchip" data-act="rep-kind" data-v="${v}" aria-pressed="${S.rep.kind === v}">${l}</button>`).join("")}
@@ -3608,6 +3620,58 @@ function reportsHTML(){
       <p class="hint" style="margin:0">Excel has the full log; the PDF can add it. Both use the filters shown here.</p></div>${repChatHTML(d)}</section>`;
 }
 document.addEventListener("input", e => { if (e.target && e.target.id === "repQ"){ S.rep.q = e.target.value; const d = repDay(), ev = repEvents(); if (!d || !ev) return; const L = repLogBody(reportOf(d, ev)); $("#repRows").innerHTML = L.rows; $("#repCount").textContent = L.count; } });
+/* ---------------- this visit against the last one in the same port ---------------- */
+/* run fn with the ship's time of another day: the clock may have been different on that visit */
+function inDayTZ(d, fn){ const was = TZ; TZ = d.tz != null && d.tz !== "" && !isNaN(+d.tz) ? +d.tz : DEV_TZ; try { return fn(); } finally { TZ = was; } }
+/* the figures compared: the same ones, worked out the same way, as in the rest of the Day report. t = shown under the number */
+function visitFigures(d, evs){
+  return inDayTZ(d, () => { const R = reportOf(d, evs), st = R.st, G = dayLegs(st), O = dayOps(R), F = dayFlow(R), r = v => v == null ? null : Math.round(v);
+    const peak = p => p && p.t ? {v: p.n, t: `${fmtT(p.t)}–${fmtT(p.t + 3600e3)}`} : {v: null}, stay = k => { const P = O.pon.find(x => x.k === k); return {v: P ? r(P.stay) : null}; };
+    return {trips: st.tripsOut + st.tripsBack, f: {
+      paxOut: {v: st.paxOut}, trips: {v: st.tripsOut + st.tripsBack}, boats: {v: R.rows.filter(x => !notUsed(x)).length, t: R.shore.some(x => !notUsed(x)) ? `${R.own.length} own · ${R.shore.filter(x => !notUsed(x)).length} shore` : ""},
+      peakOut: peak(F && F.peakOut), peakBack: peak(F && F.peakBack), maxAsh: {v: F ? F.maxAsh : null},
+      round: {v: r(G.round)}, out: {v: r(G.out)}, pier: {v: r(G.pier)}, back: {v: r(G.back)}, ship: {v: r(G.ship)},
+      wait: {v: r(O.waitAvg)}, fwd: stay("FWD"), mid: stay("MID"), noBoat: {v: O.noBoat ? r(O.noBoat.total) : O.pon.length ? 0 : null}}}; });
+}
+const CMP_ROWS = [["Passengers"], ["paxOut", "Pax to shore", "n"], ["peakOut", "Peak to shore, pax/h", "n"], ["peakBack", "Peak back, pax/h", "n"], ["maxAsh", "Most people ashore", "n"], ["trips", "Trips", "n"], ["boats", "Boats used", "n"],
+  ["Times"], ["round", "Round trip", "m"], ["out", "Run to shore", "m"], ["pier", "At the pier", "m"], ["back", "Run to ship", "m"], ["ship", "At the ship", "m"],
+  ["Pontoons"], ["wait", "Average wait for a pontoon", "m"], ["fwd", "Alongside Forward, each boat", "m"], ["mid", "Alongside Midship, each boat", "m"], ["noBoat", "No boat alongside, total", "d"]];
+/* [heading] or {k, label, now, was, diff}: a figure missing on both visits is left out, and so is a heading with nothing under it */
+function visitRows(a, b){
+  const val = (v, u) => v == null ? "—" : u === "n" ? num(v) : u === "m" ? v + "′" : fmtDur(v), out = [];
+  CMP_ROWS.forEach(([k, label, u]) => { if (!label){ if (out.length && out[out.length - 1].length) out.pop(); out.push([k]); return; }
+    const x = a.f[k], y = b.f[k]; if (x.v == null && y.v == null) return;
+    const df = x.v == null || y.v == null ? null : x.v - y.v;
+    out.push({k, label, now: val(x.v, u), was: val(y.v, u), nowT: x.t || "", wasT: y.t || "", diff: df == null ? "—" : df === 0 ? "same" : (df > 0 ? "+" : "−") + val(Math.abs(df), u)}); });
+  if (out.length && out[out.length - 1].length) out.pop();
+  return out;
+}
+/* closed visits to the same port before this day, latest first */
+function visitsBefore(d){
+  const P = portOf(d.port, d.portId); if (!P) return [];
+  const older = x => (x.date || "") < (d.date || "") || (x.date === d.date && (x.openedAt || 0) < (d.openedAt || 0));
+  return portDays(P).filter(x => x.id !== d.id && x.status !== "open" && older(x)).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.openedAt || 0) - (a.openedAt || 0));
+}
+/* the last visit with trips (a call opened and then cancelled has none) */
+async function visitCmpLoad(d, list){
+  const c = S.cmp = {id: d.id, st: "loading", day: null, fig: null};
+  try { for (const x of list){ const ev = await S.store.getEvents(x.id); if (!ev.length && ev.sure === false) throw new Error("offline");
+      const fig = visitFigures(x, ev); if (fig.trips){ c.day = x; c.fig = fig; break; } }
+    c.st = "ok"; } catch(e){ c.st = "fail"; }
+  if (S.cmp === c && S.view === "reports") render();
+}
+function visitCmpHTML(R){
+  const d = R.d; if (d.status === "open" || !(R.st.tripsOut + R.st.tripsBack)) return "";
+  const list = visitsBefore(d); if (!list.length) return "";
+  if (!S.cmp || S.cmp.id !== d.id) visitCmpLoad(d, list);
+  const c = S.cmp, box = (sub, body) => `<div class="rp-sec"><h3>Compared with last visit <small>${sub}</small>${repQ("Compared with last visit", true)}</h3>${body}</div>`;
+  if (c.st === "loading") return box(esc(d.port), `<p class="hint" style="margin:0">Loading…</p>`);
+  if (c.st === "fail") return box(esc(d.port), `<p class="rp-empty">The last visit could not be loaded. Open this report again when online.</p>`);
+  if (!c.day) return "";
+  const dt = x => fmtDate(x.date).replace(/^\w+, /, ""), sm = t => t ? `<small>${esc(t)}</small>` : "";
+  return box(esc(d.port), `<div class="tablebox"><table class="cmpt"><thead><tr><th></th><th>This visit<small>${dt(d)}</small></th><th>Last visit<small>${dt(c.day)}</small></th><th>Difference</th></tr></thead><tbody>
+    ${visitRows(visitFigures(d, repEvents()), c.fig).map(r => r.length ? `<tr class="grp"><td colspan="4">${r[0]}</td></tr>` : `<tr><td>${r.label}</td><td><b>${r.now}</b>${sm(r.nowT)}</td><td class="was">${r.was}${sm(r.wasT)}</td><td>${r.diff}</td></tr>`).join("")}</tbody></table></div>`);
+}
 function repCountScreen(R){
   const C = repCountCheck(R), st = R.st, sgn = n => (n > 0 ? "+" : n < 0 ? "−" : "±") + num(Math.abs(n)), off = C.diff - C.end;
   return `<div class="rp-sec"><h3>Passenger count <small>tender counts against the off-ship count</small>${repQ("Passenger count", true)}</h3>
@@ -3642,6 +3706,7 @@ function repHelp(k){
     "Passenger flow": `<p><b>Bars</b>: passengers that left in each clock hour, to shore (blue) and back to the ship (orange).</p><p><b>Peak</b>: the most passengers carried in any 60 minutes in a row, with the time it started.</p><p><b>90% ashore by</b>: when 90% of the passengers going ashore had left the ship, the end of the main flow.</p><p><b>Line</b>: people ashore through the day (right scale), from the tender counts, set again at each sync. Between syncs it follows the tender counts, so it can be too high or too low until the next sync: sync about every hour keeps it right.</p><p><b>Dashed lines</b>: Open Tender, recovery and last tender.</p>`,
     "Boats": `<p>For each boat that made trips:</p><ul><li><b>Avg load</b>: passengers per trip, and as % of the boat’s max load. Green bar 85% or more, grey under 40%.</li><li><b>Empty runs</b>: departures with 0 passengers.</li><li><b>Round trip</b>: from departure at the ship to back at the ship, typical and longest.</li><li><b>Run out · back</b>, <b>at pier</b> (alongside ashore) and <b>at ship</b> (from arrival to the next departure): typical times of that boat.</li><li><b>Speed</b>: run distance of the port ÷ run time, when the distance is set in Ports.</li></ul><p class="hint">Trips logged after the fact are left out of the times.</p>`,
     "Pontoons": `<p><b>Waiting for a pontoon</b>: time a boat coming back from shore stayed on stand-by at the ship before going alongside a pontoon. Stand-by after lowering or at the start of service is not counted.</p><p><b>Occupied</b>: share of the operating time (first to last departure) with a boat alongside that pontoon, with how many boats went alongside and the typical time each stayed.</p><p><b>No boat alongside</b>: total time with no boat at either pontoon, from the first boat alongside to the last departure to shore, with the longest gaps. Guests ready to go ashore had no boat to board.</p><p class="hint">Long waits with pontoons always occupied mean the pontoons were the limit, not the number of boats. Long gaps with no boat alongside mean too few boats for the cycle.</p>`,
+    "Compared with last visit": `<p>The figures of this day next to those of the <b>last closed visit to the same port</b> before it. Both come from the logs and are worked out in the same way as in the rest of this report.</p><p><b>Difference</b> = this visit − last visit. It is not coloured, because more or less is not always better: a longer time at the ship may only mean a quieter day.</p><p class="hint">Not shown while the day is still open, or if the port has no earlier visit with trips.</p>`,
     "Passenger count": `<p><b>To shore − back = difference.</b> If all the counts were right and everyone came back, the difference would be 0.</p><p>Each <b>sync</b> sets the number ashore from the CMC count (off ship − people on tenders). Its correction shows how far the tender counts had drifted, and the trips since the sync before show where to look.</p><p>A large correction usually means <b>incorrect numbers reported by the tenders</b> or <b>numbers entered incorrectly by the operator</b>. Syncing about every hour keeps each correction small and easy to trace.</p>`};
   modal({title: k, submit: "", body: `<div class="rph">${H[k] || ""}</div>`, onOpen: f => { f.dataset.nofocus = 1; }});
 }
