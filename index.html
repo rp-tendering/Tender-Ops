@@ -89,6 +89,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .rpbar{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--surface);border-top:3px solid #f4b400;box-shadow:0 -8px 20px -12px rgba(6,14,22,.5);padding:8px 0 max(10px,env(safe-area-inset-bottom,0px))}
 .rpbar .wrap{display:flex;flex-direction:column;gap:6px}
 .rph{display:flex;align-items:center;gap:12px;min-width:0}.rpt{font-size:24px;font-weight:700;line-height:1.1}
+/* practice on a real day: the yellow bar never scrolls away, so it cannot be taken for the live Board */
+.demo.prac{position:sticky;top:var(--toph,56px);z-index:18}
+.rpd{flex:none;font-weight:700;font-size:13px;background:#f4b400;color:#1d1d1d;border-radius:5px;padding:2px 7px}
 .rpl{font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}.rpend{flex:none}
 .rps{display:flex;align-items:center;gap:10px}.rps i{font-style:normal;font-size:12px;color:var(--muted)}.rps input{flex:1;min-width:0;height:28px;margin:0;accent-color:var(--accent);cursor:pointer}
 .rpc{display:flex;gap:8px;align-items:center}.rpc .btn{min-height:42px;white-space:nowrap}.rpp{display:inline-flex;align-items:center;justify-content:center;min-width:58px}.rpv{min-width:62px}.rptake{margin-left:auto}
@@ -1265,7 +1268,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 70;
+const APP_VERSION = 71;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1757,12 +1760,12 @@ function returnHow(day, est, p){
 }
 
 /* ---------------- stores ---------------- */
-function createLocalStore(key, sample){
+function createLocalStore(key, sample, memory){
   const KEY = key || (CONFIG.standalone ? "tom.deck.offline.v1" : "tom.demo.v7"), mk = sample || makeSample;
   let mem = null; const listeners = [];
-  const read = () => { const s = lsGet(KEY); if (s){ try { return JSON.parse(s); } catch(e){} } return mem; };
+  const read = () => { if (memory) return mem && JSON.parse(mem); const s = lsGet(KEY); if (s){ try { return JSON.parse(s); } catch(e){} } return mem; };
   const db = () => read() || {days:{}, events:{}, issues:{}};
-  const write = d => { mem = d; const ok = lsSet(KEY, JSON.stringify(d)); if (!ok && CONFIG.standalone && !write.warned){ write.warned = true; setTimeout(() => toast("NOT SAVED · device storage is full. Save a backup file, then delete old days in History."), 0); } if (ok) write.warned = false; emit(); };
+  const write = d => { if (memory){ mem = JSON.stringify(d); return emit(); } mem = d; const ok = lsSet(KEY, JSON.stringify(d)); if (!ok && CONFIG.standalone && !write.warned){ write.warned = true; setTimeout(() => toast("NOT SAVED · device storage is full. Save a backup file, then delete old days in History."), 0); } if (ok) write.warned = false; emit(); };
   function snap(){
     const d = db();
     const days = Object.values(d.days).sort((a,b) => (b.date || "").localeCompare(a.date || "") || (b.openedAt||0) - (a.openedAt||0));
@@ -1770,7 +1773,7 @@ function createLocalStore(key, sample){
     return {days, currentDay, ports: Object.values(d.ports || {}), events: currentDay ? (d.events[currentDay.id] || []) : [], issues: Object.values(d.issues).sort((a,b) => b.t - a.t), messages: Object.values(d.messages || {}).sort((a,b) => a.t - b.t), feedback: Object.values(d.feedback || {}), presence: Object.values(d.presence || {}), offline:false, pending:false};
   }
   function emit(){ const s = snap(); listeners.forEach(f => f(s)); }
-  window.addEventListener("storage", e => { if (e.key === KEY) emit(); });
+  if (!memory) window.addEventListener("storage", e => { if (e.key === KEY) emit(); });
   const mut = fn => { const d = db(); fn(d); write(d); return Promise.resolve(); };
   return {
     mode:"demo",
@@ -1946,9 +1949,27 @@ function exitDemo(){
   render();
 }
 
-/* ---------------- replay (demo only): a closed day runs again on the Board ----------------
-   The day is shown as if it were open, with the entries up to the replay time. Nothing is written while it plays.
-   "Continue by hand" opens a copy of the day at that moment, and its clock goes on from there. */
+/* ---------------- replay: a closed day runs again on the Board ----------------
+   Any closed day in History, and the example in the demo. The day is shown as if it were open, with the entries up to the replay time.
+   Nothing is written while it plays. "Continue by hand" opens a copy of the day at that moment, and its clock goes on from there.
+   For a real day that copy is a practice: it lives in this page's memory only (S.prac = the department signed in), never on the server.
+   As soon as a real tender day is open, replay and practice end by themselves and the real Board comes back. */
+const canReplay = d => !!d && d.status === "closed" && (S.demo || (S.store.mode === "live" && !S.data.currentDay && !S.data.loading));
+function liveData(d){
+  S.liveLast = Object.assign({}, d);
+  const away = S.prac || (S.rp && !S.demo);
+  if (S.demo && !S.prac) return;   /* the demo keeps its own data when the line drops */
+  if (!away) return setData(d);
+  if (!d.currentDay) return;
+  const what = S.prac ? "practice" : "replay"; closeModal(); pracLeave("board");
+  toast(`${d.currentDay.port || "A tender day"} is open now: the ${what} has ended`);
+}
+/* back to the real data, on the page asked for */
+function pracLeave(view){
+  rpStop(); if (S.prac){ S.store.detach(); S.store = S.liveStore; S.liveStore = null; S.demo = false; S.role = S.prac; S.prac = null; }
+  S.clockOff = 0; S.msgMax = null; S.edit = false; S.view = view; if (location.hash !== "#" + view) location.hash = view;
+  setData(Object.assign({}, S.liveLast)); window.scrollTo(0, 0);
+}
 const RP_SPEEDS = [30, 60, 120, 300];
 const rpTaken = () => S.demo && !S.rp && S.data.currentDay && S.data.currentDay.replayOf ? S.data.currentDay : null;
 function demoData(d){
@@ -1957,27 +1978,28 @@ function demoData(d){
   setData(d);
 }
 async function rpStart(id, at){
-  if (!S.demo || S.rp) return;
-  const base = S.store, d = S.data.days.find(x => x.id === id), ev = (await base.getEvents(id)).sort((a, b) => a.t - b.t || a.c - b.c);
-  if (S.rp || S.store !== base) return;
-  if (!d || !ev.length) return toast("No entries to replay on this day");
-  const msgs = await base.getMessages(id), from = ev[0].t - 3 * 60000, to = ev[ev.length - 1].t + 2 * 60000;
-  if (S.rp || S.store !== base) return;
+  const base = S.store, d = S.data.days.find(x => x.id === id); if (S.rp || !canReplay(d)) return;
+  let ev = [], msgs = [];
+  try { ev = (await base.getEvents(id)).slice().sort((a, b) => a.t - b.t || a.c - b.c); } catch(e){}
+  try { msgs = await base.getMessages(id); } catch(e){}
+  if (S.rp || S.store !== base || !canReplay(S.data.days.find(x => x.id === id))) return;
+  if (!ev.length) return toast(S.data.offline ? "This day is not on this device: connect to the internet first" : "No entries to replay on this day");
+  const from = ev[0].t - 3 * 60000, to = ev[ev.length - 1].t + 2 * 60000;
   closeModal(); $("#toast").hidden = true;
   const sp = +lsGet("tom.rpSpeed"); S.edit = false; S.clockOff = 0;
   S.rp = {id, day: Object.assign({}, d, {status:"open", closedAt: null}), ev, msgs, base, days: S.data.days.filter(x => x.id !== id && x.status !== "open"), planned: S.data.planned || [], ports: S.data.ports, issues: S.data.issues,
     from, to, t: Math.min(to, Math.max(from, at ?? from)), speed: RP_SPEEDS.includes(sp) ? sp : 120, play: at == null, last: Date.now()};
   /* reading works as usual, writing does nothing */
-  S.store = new Proxy(base, {get: (o, k) => typeof o[k] !== "function" || /^(get|onChange|detach|poke)/.test(k) ? o[k] : () => Promise.resolve()});
+  S.store = new Proxy(base, {get: (o, k) => typeof o[k] !== "function" || (/^(get|onChange|detach|poke|current)/.test(k) || (o.mode === "live" && /^(signOut|settled|savePresence|saveVisit|saveLogin)$/.test(k))) ? o[k] : () => Promise.resolve()});
   S.view = "board"; if (location.hash !== "#board") location.hash = "board";
-  rpBar(); rpShow(); keepAwake();
+  rpShow(); rpBar(); rpSync(); keepAwake();
   /* on a phone go straight to the boats (the page scrolls to the top by itself when it changes) */
   setTimeout(() => { const g = $("#app .board"), h = $("#app header.top"); window.scrollTo(0, S.rp && g && innerWidth < 761 ? g.getBoundingClientRect().top + scrollY - h.offsetHeight - 6 : 0); }, 60); S.rp.timer = setInterval(rpTick, 500);
 }
 function rpShow(){
   const R = S.rp, now = clock();
   setData({days: [R.day, ...R.days, ...R.planned], currentDay: R.day, events: R.ev.filter(e => e.t <= now), ports: R.ports, messages: R.msgs.filter(m => m.t <= now), feedback: [], presence: [], offline: false, pending: false,
-    issues: R.issues.filter(i => i.t <= now).map(i => i.resolvedAt > now ? Object.assign({}, i, {status:"open", resolvedAt: null, resolution: ""}) : i)});
+    issues: R.issues.filter(i => i.t <= now).map(i => i.resolvedAt > now ? Object.assign({}, i, {status:"open", resolvedAt: null, resolution: ""}) : i).map(i => i.oos && i.oosSince > now ? Object.assign({}, i, {oos: false}) : i)});
   rpSync();
 }
 function rpTick(){
@@ -1992,15 +2014,15 @@ function rpStop(){
   const R = S.rp; if (!R) return null;
   clearInterval(R.timer); S.store = R.base; S.rp = null; const b = $("#rpbar"); if (b) b.remove(); document.body.classList.remove("rp"); return R;
 }
-function rpEnd(){ const R = rpStop(); if (!R) return; S.rep.mode = "day"; S.rep.id = R.id; S.rep.ev = null; S.rep.msgs = null; S.view = "reports"; location.hash = "reports"; S.store.poke(); }
+function rpEnd(){ const R = S.rp, live = !S.demo || S.prac; if (!R) return; if (!live) rpStop(); S.rep.mode = "day"; S.rep.id = R.id; S.rep.ev = null; S.rep.msgs = null; if (live) return pracLeave("reports"); S.view = "reports"; location.hash = "reports"; S.store.poke(); }
 const RP_ICON = {play:`<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>`, pause:`<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z"/></svg>`};
 /* the player stays outside the page, so the slider is not redrawn under the finger */
 function rpBar(){
   const R = S.rp, b = document.createElement("section"); b.id = "rpbar"; b.className = "rpbar"; b.setAttribute("aria-label", "Replay");
-  b.innerHTML = `<div class="wrap"><div class="rph"><b class="rpt mono"></b><span class="rpl"></span><button type="button" class="btn small rpend" data-rp="end">End replay</button></div>
+  b.innerHTML = `<div class="wrap"><div class="rph"><b class="rpt mono"></b><span class="rpd">${dLabel(R.from, {day:"numeric", month:"short"})}</span><span class="rpl"></span><button type="button" class="btn small rpend" data-rp="end">End replay</button></div>
     <div class="rps"><i class="mono">${fmtT(R.from)}</i><input type="range" min="0" max="${Math.ceil((R.to - R.from) / 60000)}" step="1" aria-label="Replay time"><i class="mono">${fmtT(R.to)}</i></div>
     <div class="rpc"><button type="button" class="btn" data-rp="back" aria-label="Back 10 minutes">−10′</button><button type="button" class="btn primary rpp" data-rp="play"></button><button type="button" class="btn" data-rp="fwd" aria-label="Forward 10 minutes">+10′</button><button type="button" class="btn rpv mono" data-rp="speed" title="Speed · tap to change"></button>
-      <button type="button" class="btn rptake" data-rp="take">Continue by hand</button></div></div>`;
+      ${S.demo && !S.prac || isAdmin() ? `<button type="button" class="btn rptake" data-rp="take">Continue by hand</button>` : ""}</div></div>`;
   document.body.appendChild(b); document.body.classList.add("rp");
   const r = b.querySelector("input");
   r.addEventListener("input", () => { S.rp.drag = true; rpSeek(S.rp.from + r.value * 60000); });
@@ -2027,23 +2049,31 @@ function rpSync(){
 }
 /* a tap on a button that logs something, or "Continue by hand" */
 function rpAsk(){
-  const R = S.rp; if (!R) return; R.play = false; rpSync(); const open = R.base.current();
+  const R = S.rp; if (!R) return; if (!isAdmin() && !S.demo) return toast("Not available during the replay");
+  R.play = false; rpSync(); const real = !S.demo || S.prac, open = real ? null : R.base.current();
   modal({title:"Continue by hand", submit:`Continue from ${fmtT(clock())}`,
-    body:`<p style="margin:0">The replay stops at <b class="mono">${fmtT(clock())}</b> and you log the rest of the day yourself. The clock goes on from there at normal speed.</p><p class="hint" style="margin:0">The original day stays in History. You can go back to the replay at any time.</p>${open && !open.replayOf ? `<div class="warnbox">${esc(open.port)} is open in the demo: it will be closed.</div>` : ""}`,
+    body:`<p style="margin:0">The replay stops at <b class="mono">${fmtT(clock())}</b> and you log the rest of the day yourself. The clock goes on from there at normal speed.</p><p class="hint" style="margin:0">${real ? "It is only practice on this device: nothing is saved or sent to the others, and the real day in History does not change." : "The original day stays in History."} You can go back to the replay at any time.</p>${open && !open.replayOf ? `<div class="warnbox">${esc(open.port)} is open in the demo: it will be closed.</div>` : ""}`,
     onOpen: f => { f.dataset.nofocus = 1; f.querySelector("footer [data-close]").textContent = "Back to replay"; },
     onSubmit: () => { rpTake(); }});
 }
 async function rpTake(){
-  const R = rpStop(); if (!R) return; const t = Math.round(R.t), open = R.base.current(), id = "d" + uid();
+  const R = rpStop(); if (!R) return; const t = Math.round(R.t), id = "d" + uid();
+  if (!S.demo){
+    S.liveStore = R.base; S.prac = S.role; S.demo = true;
+    const by = (L, f = x => x.id) => Object.fromEntries((L || []).map(x => [f(x), x]));
+    S.store = createLocalStore(null, () => ({days: by([Object.assign({}, R.day, {status:"closed", closedAt: R.to})]), events: {[R.id]: R.ev}, issues: by(R.issues), ports: by(R.ports), messages: by(R.msgs)}), true);
+    S.store.seedIfEmpty(); S.store.onChange(demoData);
+  }
+  const open = S.store.current();
   if (open) await (open.replayOf ? S.store.deleteDay(open.id) : S.store.saveDay({id: open.id, status:"closed", closedAt: Date.now()}));
   S.clockOff = t - Date.now(); lsSet("tom.syncSnooze." + id, String(t + SYNC_SNOOZE_MIN * 60000));
   const day = Object.assign({}, R.day, {id, replayOf: R.id, takenAt: t}); delete day.summary; delete day.closedAt; delete day.deckEditUntil;
   await S.store.takeDay(day, R.ev.filter(e => e.t <= t));
-  S.role = S.role || "deck"; S.view = "board"; location.hash = "board"; toast(`You are logging from ${fmtT(t)}`);
+  S.view = "board"; location.hash = "board"; toast(`You are logging from ${fmtT(t)}`);
 }
 async function rpBack(){ const d = rpTaken(); if (!d) return; await S.store.deleteDay(d.id); S.clockOff = 0; rpStart(d.replayOf, d.takenAt); }
 /* during a replay only looking around is allowed */
-const RP_LOOK = /^(em-go|tz|anim|pin|fs|theme|demo-|go$|legend|help|log-sort|rep-(?!add|edit)|hist-|info|cap|tv-(?!issue)|pr-|per-open|port-(open|back|day)|rt-help|rec$|csv)/;
+const RP_LOOK = /^(em-go|acct|signout|rp-end|tz|anim|pin|fs|theme|demo-|go$|legend|help|log-sort|rep-(?!add|edit)|hist-|info|cap|tv-(?!issue)|pr-|per-open|port-(open|back|day)|rt-help|rec$|csv)/;
 /* redraws only what changed, so boats keep sailing and a tap is never lost between two redraws */
 function morph(a, b){
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName){ a.replaceWith(b); return; }
@@ -2223,13 +2253,14 @@ function loadingHTML(){
 }
 function headerHTML(){
   const d = S.data;
-  const conn = S.demo ? "" : CONFIG.standalone ? `<span class="chip" title="Works without internet · data is stored on this device"><span class="dot"></span>Offline · this device</span>` : S.store.mode === "demo" ? `<span class="chip"><span class="dot"></span>This device</span>`
+  const conn = S.demo || S.rp ? "" : CONFIG.standalone ? `<span class="chip" title="Works without internet · data is stored on this device"><span class="dot"></span>Offline · this device</span>` : S.store.mode === "demo" ? `<span class="chip"><span class="dot"></span>This device</span>`
     : d.offline ? `<span class="chip off" title="Changes are saved on this device and sync when back online"><span class="dot"></span>Offline${d.pending ? " · pending" : ""}</span>`
     : !d.linked ? `<span class="chip waitchip"><span class="dot"></span>Connecting…</span>`
     : S.role === "admin" ? "" : `<span class="chip okchip" title="This device is receiving live data"><span class="dot"></span>Online</span>`;
   const tab = (id, label) => `<a href="#${id}" ${S.view === id || (id === "history" && S.view === "reports") ? 'aria-current="page"' : ""}>${label}</a>`;
   const openIssues = d.issues.filter(i => i.status === "open" && !i.oos).length;
-  const demo = S.demo ? `<div class="demo practice"><div class="wrap"><span class="tag">DEMO</span><span>${S.rp ? "Replay · " + esc(S.rp.day.port) : rpTaken() ? `Logging by hand since <b class="mono">${fmtT(rpTaken().takenAt)}</b>` : "Practice · nothing here counts"}</span><button class="exit" data-act="demo-exit">Exit demo</button>
+  const demo = S.prac || (S.rp && !S.demo) ? `<div class="demo practice${S.rp ? "" : " prac"}"><div class="wrap"><span class="tag">${S.rp ? "REPLAY" : "PRACTICE"}</span><span>${S.rp ? `${esc(S.rp.day.port)} · ${fmtDate(S.rp.day.date)} · not live` : "Not saved"}</span>${rpTaken() ? `<button class="linkish" data-act="rp-back">Back to replay</button>` : ""}<button class="exit" data-act="${S.rp ? "rp-end" : "prac-exit"}">${S.rp ? "End replay" : "Exit"}</button></div></div>`
+    : S.demo ? `<div class="demo practice"><div class="wrap"><span class="tag">DEMO</span><span>${S.rp ? "Replay · " + esc(S.rp.day.port) : rpTaken() ? `Logging by hand since <b class="mono">${fmtT(rpTaken().takenAt)}</b>` : "Practice · nothing here counts"}</span><button class="exit" data-act="demo-exit">Exit demo</button>
     <span class="drow"><span class="seg" role="group" aria-label="View as">${["deck","hotel","tech","shore"].map(r => `<button data-act="demo-role" data-r="${r}" aria-pressed="${S.role === r}">${DEPT[r][0] + DEPT[r].slice(1).toLowerCase()}</button>`).join("")}</span>
     <button class="linkish" data-act="demo-reset">Start over</button>${rpTaken() ? `<button class="linkish" data-act="rp-back">Back to replay</button>` : ""}</span></div></div>`
     : S.store.mode === "demo" && !CONFIG.standalone ? `<div class="demo"><div class="wrap"><span><b>Demo mode</b> · sample data on this device only.</span>
@@ -2367,14 +2398,14 @@ function identityModal(after){
 
 /* ---------------- presence ---------------- */
 function onlineList(){ const cut = Date.now() - 5 * 60000; return (S.data.presence || []).filter(x => x.t > cut && String(x.dept).toUpperCase() !== "ADMIN"); }
-function heartbeat(){ if (!S.role || S.role === "admin" || !S.store || !S.store.savePresence) return; S.store.savePresence({id: deviceId(), dept: DEPT[S.role], t: Date.now()}); }
+function heartbeat(){ const st = S.prac ? S.liveStore : S.store; if (!S.role || S.role === "admin" || !st || !st.savePresence) return; st.savePresence({id: deviceId(), dept: DEPT[S.role], t: Date.now()}); }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") heartbeat(); });
 setInterval(heartbeat, 2 * 60000);
 /* time online for Admin's Access log: every department except Admin, and the demo. A visit runs while the app is on screen;
    it is saved when it starts, every 4 minutes, and when the app is put away. Back within 5 minutes = same visit. */
 let VIS = null;
 function visitStore(){ return S.demo ? S.liveStore : S.store; }
-function visitDept(){ return S.demo ? "DEMO" : S.role && S.role !== "admin" ? DEPT[S.role] : null; }
+function visitDept(){ return S.demo && !S.prac ? "DEMO" : S.role && S.role !== "admin" ? DEPT[S.role] : null; }
 function visitTick(){
   const st = visitStore(), dep = visitDept();
   if (!st || !st.saveVisit || CONFIG.standalone || !dep || document.visibilityState !== "visible") return;
@@ -3880,7 +3911,7 @@ function reportsHTML(){
   const d = repDay(), evs = repEvents();
   if (evs == null){ if (!S.rep.loading){ S.rep.loading = true; repLoad(d.id).finally(() => S.rep.loading = false); } }
   const head = `<div class="rp-head"><button class="btn" data-act="rep-back">← History</button><h2>Day report</h2>${repModeSeg()}<select class="f" data-act="rep-day" aria-label="Tender day">${days.map(x => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.port)} · ${fmtDate(x.date)}${x.status === "open" ? " · today" : ""}</option>`).join("")}</select><span class="dacts">
-    ${S.demo && d.status === "closed" ? `<button class="btn primary" data-act="rp-start" data-id="${d.id}">▶ Replay</button>` : ""}${isAdmin() && d.status === "closed" && evs ? `<button class="btn" data-act="rep-add">Add missing entry</button>` : ""}${d.status === "closed" && S.role === "admin" && !CONFIG.standalone ? (deckEditOpen(d) ? `<span class="chip deckedit">Deck can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b><button class="otx" data-act="deck-edit-off" aria-label="Stop Deck edits" title="Stop Deck edits">${X_SVG(11)}</button></span>` : `<button class="btn" data-act="deck-edit">Allow Deck edits…</button>`) : ""}${d.status === "closed" && S.role === "deck" && deckEditOpen(d) ? `<span class="chip deckedit">You can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b></span>` : ""}${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></span></div>`;
+    ${canReplay(d) ? `<button class="btn primary" data-act="rp-start" data-id="${d.id}">▶ Replay</button>` : ""}${isAdmin() && d.status === "closed" && evs ? `<button class="btn" data-act="rep-add">Add missing entry</button>` : ""}${d.status === "closed" && S.role === "admin" && !CONFIG.standalone ? (deckEditOpen(d) ? `<span class="chip deckedit">Deck can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b><button class="otx" data-act="deck-edit-off" aria-label="Stop Deck edits" title="Stop Deck edits">${X_SVG(11)}</button></span>` : `<button class="btn" data-act="deck-edit">Allow Deck edits…</button>`) : ""}${d.status === "closed" && S.role === "deck" && deckEditOpen(d) ? `<span class="chip deckedit">You can edit until <b class="mono">${fmtT(d.deckEditUntil)}</b></span>` : ""}${isOwner() && d.status !== "open" ? `<button class="btn danger" data-act="del-day">Delete day</button>` : ""}<button class="btn" data-act="rep-xlsx" ${evs ? "" : "disabled"}>Export Excel</button><button class="btn primary" data-act="rep-pdf" ${evs ? "" : "disabled"}>Export PDF</button></span></div>`;
   if (!evs) return `<section class="panel">${head}<p>Loading…</p></section>`;
   const R = reportOf(d, evs), st = R.st;
   const tenderRow = r => `<tr class="${r.u.kind === "shore" ? "shore" : ""}${notUsed(r) ? " unused" : ""}"><td><b>${esc(r.u.full)}</b>${notUsed(r) ? ` <span class="nu">not used</span>` : ""}</td><td class="mono">${fmtT(r.first)}</td><td class="mono">${r.last ? fmtT(r.last) : (r.segs.length ? (r.u.kind === "shore" ? "on service" : "in water") : "—")}</td><td class="mono num">${hhmm(r.water)}${r.relowered ? ` <span class="pill">×${r.segs.length}</span>` : ""}${r.u.kind === "shore" ? `<small class="onsvc">on service</small>` : ""}</td>
@@ -4724,6 +4755,8 @@ document.addEventListener("click", e => {
     case "demo-role": if (S.demo && el.dataset.r === "admin") break; S.role = el.dataset.r; render(); setTimeout(emergencyAlert, 300); break;
     case "rp-start": rpStart(el.dataset.id); break;
     case "rp-back": rpBack(); break;
+    case "rp-end": rpEnd(); break;
+    case "prac-exit": pracLeave("history"); break;
     case "demo-reset": if (rpStop()) location.hash = "board"; S.clockOff = 0; S.store.reset(); ST = null; toast(S.demo ? "Demo started over" : "Sample data reloaded"); break;
     case "demo-start": startDemo(); break;
     case "demo-exit": exitDemo(); break;
@@ -4875,9 +4908,10 @@ setInterval(() => { if (S.role && !$("#modal-root").innerHTML && S.view === "boa
     $("#app").innerHTML = `<div class="wrap login"><p>Connecting…</p></div>`;
     try { S.store = await createFirebaseStore(); }
     catch(e){ $("#app").innerHTML = `<div class="wrap login"><div class="emptystate"><h2>Cannot reach the server</h2><p>${esc(e.message)}. Check the ship’s internet connection and reload.</p></div></div>`; return; }
-    S.store.onChange(d => { if (!S.demo) setData(d); });   /* the demo keeps its own data when the line drops */
+    S.store.onChange(liveData);
     S.store.onAuth(user => {
-      if (S.demo) return;
+      if (S.demo && !S.prac) return;
+      if (S.rp || S.prac){ if (user) return; pracLeave("board"); }
       S.role = user ? (Object.keys(CONFIG.accounts).find(k => CONFIG.accounts[k] === user.email) || null) : null;
       if (user && !S.role){ toast("This account has no access"); { visitEnd(true); S.store.signOut(); } }
       if (!user){ S.data = {days:[], currentDay:null, events:[], issues:[], messages:[]}; ST = null; }

@@ -15,7 +15,7 @@
   });
 
   function busy() {
-    if (document.getElementById("rpbar")) return true;   /* replay in corso nella demo */
+    if (document.querySelector("#rpbar, [data-act=prac-exit]")) return true;   /* replay o prova in corso */
     var m = document.getElementById("modal-root");
     if (m && m.children.length) return true;
     var a = document.activeElement;
