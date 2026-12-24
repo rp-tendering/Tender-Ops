@@ -286,3 +286,14 @@ test("an All tours back added later on a closed day counts and says so in the lo
   assert.equal(st.toursBack.since, tb.t);
   assert.match(st.log.find(l => l.e.id === tb.id).text, /added later/);
 });
+
+test("Pax later: to confirm until a number is written, also when corrected after the arrival", () => {
+  const log = (pax, paxTbd) => A.compute(day(), [ev("activate", "T11", "09:00", {cap: 150, berth: "FWD"}), ev("depart", "T11", "09:05", {dir: "shore", pax, paxTbd}), ev("arrive", "T11", "09:17", {at: "shore"})]);
+  const dep = st => st.log.find(l => l.e.type === "depart");
+  let st = log(0, true);
+  assert.equal(dep(st).pax, "?"); assert.match(dep(st).text, /to confirm/); assert.equal(st.trips.length, 0);
+  for (const s of [log(140, true), log(140, false)]){                  // days already corrected keep the old mark
+    assert.equal(dep(s).pax, 140); assert.doesNotMatch(dep(s).text, /to confirm/); assert.equal(s.ashore, 140); assert.equal(s.trips.length, 1); }
+  st = log(0, false);
+  assert.equal(dep(st).pax, 0); assert.doesNotMatch(dep(st).text, /to confirm/);   // confirmed empty
+});
