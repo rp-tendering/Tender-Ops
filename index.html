@@ -690,7 +690,8 @@ body.noanim .ct > .tok.mv{transition:none}
 .grow.editing .cs,.grow.editing .ct,.grow.editing .ch{cursor:pointer;outline:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);outline-offset:-4px}
 .grow.editing .cs:hover,.grow.editing .ct:hover,.grow.editing .ch:hover{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .fixc{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.fixc button{min-height:46px}
+.fixc button{min-height:46px;min-width:0}
+@media (max-width:360px){ .fixc{grid-template-columns:repeat(2,minmax(0,1fr))} .fixc button{font-size:17px} }
 .undo-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px;font-size:13px;color:var(--muted)}
 .undo-row .btn{margin-left:auto}
 .tag.paused{background:var(--surface-2);color:var(--muted);border:1px dashed var(--muted)}
@@ -1202,7 +1203,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 63;
+const APP_VERSION = 64;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1698,28 +1699,32 @@ async function createFirebaseStore(){
     if (!on || !ackLate || !navigator.onLine) return;
     fs.collection("days").limit(1).get({source:"server"}).then(() => { ackLate = 0; connCheck(); }, () => { clearTimeout(probe.t); probe.t = setTimeout(probe, 5000); });
   }
-  const emit = () => { const currentDay = days.find(d => d.status === "open") || null; const s = {linked: on && everOK && !offline, offSince, neverOK: !everOK, days, currentDay, ports, portsOK, events: currentDay && currentDay.id === curId ? events : [], issues, messages, feedback, presence, offline, pending}; listeners.forEach(f => f(s)); };
+  /* until the server has sent the list, an empty list means "not here yet", not "nothing" */
+  let daysOK = false, evOK = false;
+  const emit = () => { const currentDay = days.find(d => d.status === "open") || null; const s = {loading: !on || offline ? "" : !daysOK ? "days" : currentDay && !evOK ? "events" : "", linked: on && everOK && !offline, offSince, neverOK: !everOK, days, currentDay, ports, portsOK, events: currentDay && currentDay.id === curId ? events : [], issues, messages, feedback, presence, offline, pending}; listeners.forEach(f => f(s)); };
   const fail = err => { console.error(err); toast(err.code === "permission-denied" ? "Access denied by the server" : "Sync error: " + (err.message || err)); };
   const dayRef = id => fs.collection("days").doc(id);
   function watchEvents(id){
-    if (unsubEv) unsubEv(); unsubEv = null; events = []; curId = id;
+    if (unsubEv) unsubEv(); unsubEv = null; events = []; curId = id; evOK = false; if (!id) pending = false;
     if (!id) return;
     unsubEv = dayRef(id).collection("events").onSnapshot({includeMetadataChanges:true}, s => {
-      events = s.docs.map(d => d.data()); pending = s.metadata.hasPendingWrites; emit();
-    }, fail);
+      events = s.docs.map(d => d.data()); pending = s.metadata.hasPendingWrites; if (!s.metadata.fromCache || s.docs.length) evOK = true; emit();
+    }, e => { evOK = true; emit(); fail(e); });
   }
   /* who is online: only Admin receives it. On every device it would cost one read per device per signal */
   function start(admin){
-    let first = true; on = true; cached = true; cachedAt = Date.now(); everOK = false; ackLate = 0; connCheck();
+    let first = true; on = true; daysOK = evOK = false; cached = true; cachedAt = Date.now(); everOK = false; ackLate = 0; connCheck();
     unsubs.push(fs.collection("days").orderBy("date","desc").limit(150).onSnapshot({includeMetadataChanges:true}, s => {
-      setCached(s.metadata.fromCache); if (!first && !s.docChanges().length) return; first = false;
+      const had = daysOK; if (!s.metadata.fromCache || s.docs.length) daysOK = true;
+      setCached(s.metadata.fromCache); if (!first && !s.docChanges().length && had === daysOK) return; first = false;
       days = s.docs.map(d => d.data());
       const cur = days.find(d => d.status === "open"); const id = cur ? cur.id : null;
-      if (id !== curId) watchEvents(id);
+      if (id !== curId){ watchEvents(id); if (id && s.docs.find(d => d.id === id).metadata.hasPendingWrites) evOK = true; /* opened just now on this device: nothing to wait for */ }
       emit();
-    }, fail));
+    }, e => { daysOK = true; emit(); fail(e); }));
     unsubs.push(fs.collection("issues").orderBy("t","desc").limit(1000).onSnapshot(s => { issues = s.docs.map(d => d.data()); emit(); }, fail));
     unsubs.push(fs.collection("ports").onSnapshot(s => { ports = s.docs.map(d => d.data()); portsOK = true; emit(); }, () => { portsOK = false; emit(); }));
+    emit();
     if (admin) unsubs.push(fs.collection("presence").onSnapshot(s => { presence = s.docs.map(d => d.data()); emit(); }, () => {}));
     unsubs.push(fs.collection("feedback").orderBy("t","desc").limit(300).onSnapshot(s => { feedback = s.docs.map(d => d.data()); emit(); }, () => { feedback = []; emit(); }));
     unsubs.push(fs.collection("messages").orderBy("t","desc").limit(300).onSnapshot(s => { messages = s.docs.map(d => d.data()).reverse(); emit(); }, fail));
@@ -1758,7 +1763,9 @@ async function createFirebaseStore(){
     deleteDay: async dayId => { const snap = await dayRef(dayId).collection("events").get(); const docs = snap.docs;
       for (let i = 0; i < docs.length; i += 400){ const b = fs.batch(); docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit().catch(fail); }
       await dayRef(dayId).delete().catch(fail); },
-    getEvents: async dayId => (await dayRef(dayId).collection("events").get()).docs.map(d => d.data()),
+    /* sure = the whole list came from the server, not from what this device had kept */
+    getEvents: async dayId => { const q = await dayRef(dayId).collection("events").get(), l = q.docs.map(d => d.data()); l.sure = !q.metadata.fromCache; return l; },
+    settled: () => fs.waitForPendingWrites(),
     /* import one day from an offline backup: replaces any events already stored under that day */
     importDay: async (day, evs, iss, onStep) => {
       const old = await dayRef(day.id).collection("events").get();
@@ -1914,6 +1921,10 @@ const VIEWS = CONFIG.standalone ? ["board","log","issues","history","ports","rep
 let ST = null;
 const BOOT_T = Date.now();
 function setData(d){
+  /* entries still on their way when the day was closed (perhaps by another device) */
+  const pd = S.pendDay, was = S.data.currentDay;
+  if (was && pd && pd.id === was.id && isAdmin() && S.store.settled && !(d.currentDay && d.currentDay.id === was.id) && (S.data.pending || Date.now() - pd.t < 10 * 60000)){ S.pendDay = null; setTimeout(() => lateEntries(was.id), 1500); }
+  else if (d.pending && d.currentDay) S.pendDay = {id: d.currentDay.id, t: Date.now()};
   const me = deviceId(), prevMax = S.msgMax;
   const ms = (d.messages || []); const max = ms.length ? ms[ms.length - 1].t : 0;
   if (prevMax != null && S.view !== "chat"){ const dayId = d.currentDay && d.currentDay.id, fresh = Date.now() - 2 * 60000; const nw = dayId ? ms.filter(m => m.t > prevMax && m.t > fresh && m.t > BOOT_T && m.dayId === dayId && m.dev !== me) : []; if (nw.length){ S.chatNew = nw[nw.length - 1]; } }
@@ -1933,7 +1944,8 @@ function render(){
   const app = $("#app");
   if (!S.role){ app.innerHTML = loginHTML(); bindLogin(); return; }
   let body = "";
-  if (S.view === "board") body = boardHTML();
+  if (S.data.loading && (S.data.loading === "days" ? !["issues","chat","feedback"].includes(S.view) : S.view === "board" || S.view === "log")) body = loadingHTML();
+  else if (S.view === "board") body = boardHTML();
   else if (S.view === "log") body = logHTML();
   else if (S.view === "issues") body = issuesHTML();
   else if (S.view === "chat") body = chatHTML();
@@ -1949,6 +1961,11 @@ function render(){
   if (S.view === "chat") afterChatRender(keep);
 }
 
+/* never zeros or "no day open" while the numbers are still on their way */
+function loadingHTML(){
+  const d = S.data.currentDay;
+  return `<div class="emptystate loadst" role="status">${boatSVG(false)}<h2>Loading…</h2><p>${d ? `Receiving today’s entries for <b>${esc(d.port || "the tender day")}</b>.` : "Receiving the tender days."} On a slow line it can take a few seconds.</p></div>`;
+}
 function headerHTML(){
   const d = S.data;
   const conn = S.demo ? "" : CONFIG.standalone ? `<span class="chip" title="Works without internet · data is stored on this device"><span class="dot"></span>Offline · this device</span>` : S.store.mode === "demo" ? `<span class="chip"><span class="dot"></span>This device</span>`
@@ -2473,7 +2490,7 @@ function modal({title, body, submit="Save", danger=false, onSubmit, extra="", on
 function closeModal(){ const wasHotel = !!document.querySelector("#modal-root .al-ot, #modal-root .al-tb"); $("#modal-root").innerHTML = ""; sheetUnit = null; clearTimeout(S.nextPopT); S.nextPopT = setTimeout(() => nextPopup(wasHotel), 400); }
 /* pop-ups never stack: one at a time, the next waiting one shows when the window is closed, in this order: Hotel (Open Tender / All tours back), sync reminder, chat */
 function nextPopup(skipHotel){
-  if (!S.role || $("#modal-root").children.length) return;
+  if (!S.role || S.data.loading || $("#modal-root").children.length) return;
   if (!skipHotel) hotelAlerts();
   if (!$("#modal-root").children.length) syncReminder();
   if (!$("#modal-root").children.length) chatPopup();
@@ -2544,10 +2561,23 @@ document.addEventListener("focusout", e => { if (e.target.classList && e.target.
 /* closed days: Admin edits always; Deck only while Admin has opened a window for that day (deckEditUntil) */
 const deckEditOpen = d => !!(d && d.deckEditUntil && d.deckEditUntil > Date.now());
 const canEditClosed = d => !!d && d.status === "closed" && (S.role === "admin" || !!CONFIG.standalone || (S.role === "deck" && deckEditOpen(d)));
+/* a closed day's figures on the History card must be those of its log: an entry sent late (device offline when the day was closed) changes them */
+function sumSave(d, ev){
+  if (!isAdmin() || !d || d.status !== "closed" || !ev || !ev.sure) return;
+  try {
+    const ns = summaryOf(compute(d, ev)), was = d.summary || {};
+    if (!Object.keys(ns).some(k => (ns[k] ?? null) !== (was[k] ?? null))) return;
+    delete S.sumFix[d.id]; S.store.saveDay({id: d.id, summary: ns});
+  } catch(e){}
+}
+/* this device had entries on their way while the day was being closed: once they are sent, check the figures */
+async function lateEntries(id){
+  try { await S.store.settled(); const ev = await S.store.getEvents(id); sumSave((S.data.days || []).find(d => d.id === id), ev); } catch(e){}
+}
 function closedChanged(d, fn){
   const ev = fn(repEvents() || []);
   if (!(S.data.currentDay && S.data.currentDay.id === d.id)) S.rep.ev = ev;
-  try { S.store.saveDay({id: d.id, summary: summaryOf(compute(d, ev))}); } catch(x){}
+  try { delete S.sumFix[d.id]; S.store.saveDay({id: d.id, summary: summaryOf(compute(d, ev))}); } catch(x){}
   setTimeout(render, 0);
 }
 function deckEditModal(d){
@@ -2631,7 +2661,7 @@ document.addEventListener("pointerdown", e => { const a = document.activeElement
 function berthChoice(st, current, id="mBerth"){
   const fb = freeBerths(st), def = current || fb[0] || "SB";
   const btn = (b, sub) => { const dis = b !== "SB" && !fb.includes(b) && current !== b; return `<button type="button" data-berth="${b}" aria-pressed="${def === b}" ${dis ? "disabled" : ""}>${b === "SB" ? "Stand-by" : berthShort(b) + "<small>pontoon</small>"}<small>${sub}</small></button>`; };
-  const sub = b => !st.pont[b] ? "closed" : st.occ[b] && current !== b ? "occupied · " + st.occ[b].full : "free";
+  const sub = b => !st.pont[b] ? "closed" : st.occ[b] && current !== b ? "occupied · " + esc(st.occ[b].full) : "free";
   return `<div class="fld"><span>Ship berth · ${st.pont.side}</span><div class="choice" id="${id}" data-val="${def}">${btn("FWD", sub("FWD"))}${btn("MID", sub("MID"))}${btn("SB", "wait off ship")}</div></div>`;
 }
 function bindChoice(f, id="mBerth"){ const box = f.querySelector("#" + id); if (!box) return; box.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { box.dataset.val = b.dataset.berth; box.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); })); }
@@ -2647,6 +2677,17 @@ function addEv(type, unit, extra, t, msg){
   S.store.addEvent(day().id, e);
   if (msg) toast(msg, e.id);
   return e;
+}
+
+/* a window can stay open while another device logs the same movement: check where the boat is before logging it twice */
+const placeKey = u => [!!u.active, u.loc, u.dir, u.berth === "FALLS"].join();
+function movedOn(u){
+  const n = ST && ST.units[u.id]; if (n && placeKey(n) === placeKey(u)) return false;
+  const l = ST && ST.log.filter(x => x.e.unit === u.id && MOVES.includes(x.e.type)).pop();
+  modal({title:`${u.full} · Not logged`, submit: n ? `Show ${u.full}` : "",
+    body:`<div class="warnbox">${n ? `<b>${esc(u.full)}</b> was already updated on another device while this window was open, so nothing was logged here.` : `The tender day was closed or changed on another device, so nothing was logged here.`}</div>${n && l ? `<p style="margin:0">Last entry: <b class="mono">${fmtT(l.e.t)}</b> ${esc(l.text)}</p>` : ""}`,
+    onOpen: f => { f.dataset.nofocus = 1; f.querySelector("footer [data-close]").textContent = "Close"; }, onSubmit: () => { const x = ST && ST.units[u.id]; if (!x) return; unitModal(x); return false; }});
+  return true;
 }
 
 /* departure form, used in its own window and at the top of the tender card */
@@ -2666,6 +2707,7 @@ function departForm(u, dir){
     const lb = f.querySelector("#mLater"); if (lb) lb.addEventListener("click", () => { f.dataset.later = "1"; f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event("submit", {cancelable:true})); });
   };
   const submit = f => {
+    if (movedOn(u)) return false;
     const lt = !!(f.querySelector("#mLastT") && f.querySelector("#mLastT").checked), later = f.dataset.later === "1"; delete f.dataset.later;
     if (later){
       const t = readTime(f, "mT", u.id); if (t == null) return false;
@@ -2698,12 +2740,12 @@ function arriveShipForm(u){
   if (u.paxTbd){
     const P = confirmPaxForm(u), A = arriveShipForm(Object.assign({}, u, {paxTbd:false}));
     return {html: P.html + A.html.replace(/^<p[^>]*>.*?<\/p>/, ""), open: f => { P.open(f); A.open(f); },
-      submit: f => { const n = P.read(f); if (n == null) return false; const t = readTime(f, "mT", u.id); if (t == null) return false; P.save(n); const b = f.querySelector("#mBerth").dataset.val;
+      submit: f => { if (movedOn(u)) return false; const n = P.read(f); if (n == null) return false; const t = readTime(f, "mT", u.id); if (t == null) return false; P.save(n); const b = f.querySelector("#mBerth").dataset.val;
         addEv("arrive", u.id, {at:"ship", berth:b}, t, b === "SB" ? `${u.full} on stand-by · ${n} waiting` : `${u.full} alongside ${berthName(b)} · ${n} back on board`); }};
   }
   const pl = u.plan ? {b:u.plan} : null;
   const html = `<p style="margin:0;color:var(--muted)">${u.pax} pax on board. They count as back on board when the tender is alongside a pontoon.</p>${berthChoice(ST, pl && freeBerths(ST).includes(pl.b) ? pl.b : null)}${timeField("mT")}`;
-  const submit = f => { const b = f.querySelector("#mBerth").dataset.val, t = readTime(f, "mT", u.id); if (t == null) return false;
+  const submit = f => { if (movedOn(u)) return false; const b = f.querySelector("#mBerth").dataset.val, t = readTime(f, "mT", u.id); if (t == null) return false;
     addEv("arrive", u.id, {at:"ship", berth:b}, t, b === "SB" ? `${u.full} on stand-by · ${u.pax} waiting` : `${u.full} alongside ${berthName(b)} · ${u.pax} back on board`); };
   return {html, open: f => bindChoice(f), submit};
 }
@@ -2713,7 +2755,7 @@ function arriveShipModal(u){
 }
 function fallsModal(u){
   modal({title:`${u.full} · To the falls`, submit:"Log", body:`<p style="margin:0;color:var(--muted)">The tender leaves the ${u.berth === "SB" ? "stand-by" : "pontoon"} for hoisting. The pontoon is free again; log “Out of water” when it is hoisted.</p>${timeField("mT")}`,
-    onSubmit: f => { const t = readTime(f, "mT", u.id); if (t == null) return false; addEv("falls", u.id, {}, t, `${u.full} to the falls`); }});
+    onSubmit: f => { if (movedOn(u)) return false; const t = readTime(f, "mT", u.id); if (t == null) return false; addEv("falls", u.id, {}, t, `${u.full} to the falls`); }});
 }
 
 /* edit mode: put a tender where it really is, logging the steps that were missed */
@@ -2790,7 +2832,7 @@ function unitModal(u){
   } else if (!u.active){
     top = `<div class="ua-row">${B("activate", u.kind === "tender" ? "Lower " + u.full : "Return to service", "primary big")}</div>`;
   } else if (u.loc === "ship" && u.berth === "FALLS"){
-    F = {html:`<div class="ua-title">Left the pontoon ${fmtT(u.since)} · log when it is out of the water</div>${timeField("mT")}`, submit: f => { const t = readTime(f, "mT", u.id); if (t == null) return false; addEv("deactivate", u.id, {}, t, `${u.full} out of the water · hoisted`); }};
+    F = {html:`<div class="ua-title">Left the pontoon ${fmtT(u.since)} · log when it is out of the water</div>${timeField("mT")}`, submit: f => { if (movedOn(u)) return false; const t = readTime(f, "mT", u.id); if (t == null) return false; addEv("deactivate", u.id, {}, t, `${u.full} out of the water · hoisted`); }};
     submit = "Out of water"; title = `${u.full} · To the falls`;
   } else if (u.loc === "ship" && u.berth === "SB"){
     const fb = freeBerths(ST);
@@ -2831,6 +2873,7 @@ function unitModal(u){
     onOpen: f => { if (!F || u.loc === "transit") f.dataset.nofocus = 1; if (F && F.open) F.open(f);
       f.querySelectorAll("[data-m]").forEach(b => b.addEventListener("click", () => {
         const m = b.dataset.m;
+        if (["arr-shore", "berth", "to-sb", "falls", "arr-ship", "activate", "pause", "resume"].includes(m) && movedOn(u)) return;
         if (m === "activate") return activateModal(u);
         if (m === "arr-shore"){ closeModal(); addEv("arrive", u.id, {at:"shore"}, null, `${u.full} alongside Shore · ${u.pax} landed`); return; }
         if (m === "berth"){ closeModal(); addEv("berth", u.id, {berth: b.dataset.b}, Date.now(), `${u.full} → ${berthName(b.dataset.b)}`); return; }
@@ -2839,7 +2882,7 @@ function unitModal(u){
         if (m === "arr-ship") return arriveShipModal(u);
         if (m === "pause"){ closeModal(); addEv("pause", u.id, {on:true}, Date.now(), `${u.full} paused`); return; }
         if (m === "resume"){ closeModal(); addEv("pause", u.id, {on:false}, Date.now(), `${u.full} back in service`); return; }
-        if (m === "note") return simpleModal(`${u.full} · Note`, "Note", "text", u.note, v => addEv("note", u.id, {text: v}), false);
+        if (m === "note") return simpleModal(`${u.full} · Note`, "Note", "text", u.note, v => addEv("note", u.id, {text: v}), false, true);
         sheetAct(u, m);
       })); },
     onSubmit: F ? F.submit : null});
@@ -2859,6 +2902,7 @@ function activateModal(u, sure){
       <p class="hint" style="margin:0">${tender ? "The tender goes to Stand-by. Bring it alongside a pontoon from the board." : "The boat goes to Stand-by at the ship."}</p>
       ${timeField("mT")}${driverList()}<div id="mWarn"></div>`,
     onSubmit: f => {
+      if (movedOn(u)) return false;
       const cap = parseInt(f.querySelector("#mCap").value, 10);
       if (!cap || cap < 1){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Set the max load.</div>`; return false; }
       const t = readTime(f, "mT", u.id); if (t == null) return false;
@@ -3076,7 +3120,7 @@ function sheetModal(u){
 function sheetAct(u, m){
   if (m === "depart-shore") departModal(u, "shore");
   if (m === "move") modal({title:`${u.full} · Berth`, submit:"Save", body: berthChoice(ST, u.berth), onOpen: f2 => bindChoice(f2),
-    onSubmit: f2 => { const nb = f2.querySelector("#mBerth").dataset.val; if (nb !== u.berth) addEv("berth", u.id, {berth: nb}, Date.now(), `${u.full} → ${berthName(nb)}`); }});
+    onSubmit: f2 => { if (movedOn(u)) return false; const nb = f2.querySelector("#mBerth").dataset.val; if (nb !== u.berth) addEv("berth", u.id, {berth: nb}, Date.now(), `${u.full} → ${berthName(nb)}`); }});
   if (m === "driver") simpleModal(`${u.full} · Driver`, "Driver", "text", u.driver, v => addEv("driver", u.id, {driver: v}), true);
   if (m === "cap") simpleModal(`${u.full} · Max load`, "Max load (pax)", "number", u.cap ?? "", v => addEv("cap", u.id, {cap: Math.max(1, parseInt(v, 10) || 1)}));
   if (m === "issue") issueModal(null, u.name);
@@ -3085,7 +3129,7 @@ function sheetAct(u, m){
   if (m === "fixpax") fixPaxModal(u);
   if (m === "stow") modal({title: u.kind === "tender" ? `Hoist ${u.full}` : `${u.full} · End service`, submit: u.kind === "tender" ? "Log hoisting" : "End service",
     body: `<p style="margin:0;color:var(--muted)">${u.kind === "tender" ? "Logs the hoisting time. The row turns grey: Not in service." : u.loc === "shore" ? "Logs the end of service ashore. The shoretender leaves the board; it can be put back on service later." : "Logs the end of service at the ship. The shoretender leaves the board; it can be put back on service later."}</p>${timeField("mT")}`,
-    onSubmit: f2 => { const t = readTime(f2, "mT", u.id); if (t == null) return false; addEv("deactivate", u.id, u.kind === "shore" && u.loc === "shore" ? {ashore:true} : {}, t, `${u.full} ${u.kind === "tender" ? "hoisted" : "· end of service"}`); }});
+    onSubmit: f2 => { if (movedOn(u)) return false; const t = readTime(f2, "mT", u.id); if (t == null) return false; addEv("deactivate", u.id, u.kind === "shore" && u.loc === "shore" ? {ashore:true} : {}, t, `${u.full} ${u.kind === "tender" ? "hoisted" : "· end of service"}`); }});
   if (m === "falls") fallsModal(u);
 }
 const fsOK = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled || document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
@@ -3224,7 +3268,7 @@ function rtHelpModal(){
 function helpModal(k){ const h = HELP[k]; if (h) modal({title: h.t, submit:null, body:`<div class="helptxt">${h.b}</div>`}); }
 function planModal(u){
   const opt = (v, l, sub, dis) => `<button type="button" data-berth="${v}" aria-pressed="${(u.plan || "") === v}" ${dis ? "disabled" : ""}>${l}<small>${sub}</small></button>`;
-  const sub = b => !ST.pont[b] ? "closed" : ST.occ[b] ? "now: " + ST.occ[b].full : "free now";
+  const sub = b => !ST.pont[b] ? "closed" : ST.occ[b] ? "now: " + esc(ST.occ[b].full) : "free now";
   modal({title:`${u.full} · Assign pontoon`, submit:"Save",
     body:`<p class="hint" style="margin:0">Where ${esc(u.full)} will go alongside when back at the ship. Shown on the board; preselected on arrival.</p>
       <div class="choice" id="mPl" data-val="${u.plan || ""}">${opt("FWD","Forward",sub("FWD"),!ST.pont.FWD)}${opt("MID","Midship",sub("MID"),!ST.pont.MID)}${opt("","None","not assigned",false)}</div>`,
@@ -3324,10 +3368,10 @@ function statusModal(u){
       if (v === "tech" && f.querySelector("#mStLog") && f.querySelector("#mStLog").checked && tx) S.store.saveIssue({id:"i" + uid(), unitName:u.name, category:"Other", text:tx, t, status:"open", port:day().port, dayId:day().id}); }});
 }
 function refreshSheet(){ /* keep an open sheet static; data refresh is shown on the board */ }
-function simpleModal(title, label, type, value, apply, drivers){
+function simpleModal(title, label, type, value, apply, drivers, canEmpty){
   modal({title, submit:"Save",
-    body: `<label class="fld"><span>${esc(label)}</span><input id="mV" type="${type}" ${type === "number" ? 'inputmode="numeric" min="1"' : ""} ${drivers ? 'list="drvList"' : ""} value="${esc(value)}" autocomplete="off"></label>${drivers ? driverList() : ""}`,
-    onSubmit: f => { const v = f.querySelector("#mV").value.trim(); if (!v) return false; apply(v); toast("Saved"); }});
+    body: `<label class="fld"><span>${esc(label)}</span><input id="mV" type="${type}" ${type === "number" ? 'inputmode="numeric" min="1"' : ""} ${drivers ? 'list="drvList"' : ""} value="${esc(value)}" autocomplete="off"></label>${canEmpty && value ? `<p class="hint" style="margin:0">To remove it, clear the text and tap Save.</p>` : ""}${drivers ? driverList() : ""}`,
+    onSubmit: f => { const v = f.querySelector("#mV").value.trim(); if (canEmpty && v === (value || "")) return; if (!v && !canEmpty) return false; apply(v); toast(v ? "Saved" : `${label} removed`); }});
 }
 /* ctx (closed day in the report): {d, st, closed:true}; without it, today's day */
 function editEvModal(id, ctx){
@@ -3444,11 +3488,11 @@ function repKind(l){ const t = l.e.type;
 const hhmm = ms => { if (ms == null) return "—"; const m = Math.round(ms / 60000); return Math.floor(m / 60) + ":" + pad(m % 60); };
 function repDays(){ return (S.data.days || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.openedAt || 0) - (a.openedAt || 0)); }
 function repDay(){ return (S.data.days || []).find(d => d.id === S.rep.id) || null; }
-function repEvents(){ const d = repDay(); if (!d) return null; return S.data.currentDay && S.data.currentDay.id === d.id ? S.data.events : S.rep.ev; }
+function repEvents(){ const d = repDay(); if (!d) return null; return S.data.currentDay && S.data.currentDay.id === d.id ? (S.data.loading ? null : S.data.events) : S.rep.ev; }
 async function repLoad(id){
   S.rep.id = id; S.rep.ev = null; S.rep.unit = "all"; S.rep.kind = "all"; S.rep.q = ""; render();
   const d = repDay(); if (!d) return;
-  if (!(S.data.currentDay && S.data.currentDay.id === id)){ try { const ev = await S.store.getEvents(id); if (S.rep.id === id){ S.rep.ev = ev; } } catch(e){ S.rep.ev = []; } }
+  if (!(S.data.currentDay && S.data.currentDay.id === id)){ try { const ev = await S.store.getEvents(id); if (S.rep.id === id){ S.rep.ev = ev; } sumSave(d, ev); } catch(e){ S.rep.ev = []; } }
   if (S.view === "reports") render();
 }
 function reportOf(d, evs){
@@ -4264,7 +4308,7 @@ function chatPopup(){
     onSubmit: () => { location.hash = "chat"; }});
 }
 function hotelAlerts(){
-  if (!(S.role === "deck" || S.role === "admin") || !ST || !S.data.currentDay) return;
+  if (!(S.role === "deck" || S.role === "admin") || !ST || !S.data.currentDay || S.data.loading) return;
   const list = [["toursback", ST.toursBack, "All tours back", "All the tour groups are back. Guests still ashore are on their own."], ["opentender", ST.openTender, "Open Tender", "Guests no longer need tender tickets and go straight to the pontoon."]]
     .filter(([, a]) => a.on && a.id && a.by === "HOTEL" && !ST.acks[a.id]);
   if (S.alertOpen && !list.some(([, a]) => a.id === S.alertOpen)){ if ($("#modal-root").querySelector(".alertm")) closeModal(); S.alertOpen = null; }
@@ -4281,7 +4325,7 @@ function hotelAlerts(){
 /* History cards: the live day shows its figures now; days closed with an older version get their summary recalculated from the log (and saved by Deck/Admin) */
 S.sumFix = {};
 function daySum(d){
-  if (isLive(d) && ST) return summaryOf(ST);
+  if (isLive(d) && ST) return S.data.loading ? {} : summaryOf(ST);
   if (S.sumFix[d.id]) return S.sumFix[d.id];
   const s = d.summary || {};
   if (d.status === "closed" && s.v !== 2 && !S.sumFix["_" + d.id]){ S.sumFix["_" + d.id] = 1;
