@@ -18,6 +18,8 @@ const NAMES = [
   "berthName", "fullName", "pontoonsOf", "paxOpen", "compute", "paxOnTenders", "ashoreFromOff", "inService", "STATUS",
   "freeBerths", "dayTimes", "DAY_MS", "T_AHEAD", "minOf", "MOVES", "movesOf", "daySpan", "placeTime", "placeEdit", "placeMissing", "estimate", "legMed", "dayLegs", "summaryOf", "makeSample",
   "reportOf", "repCountCheck", "periodFactsOf", "periodTotals", "dayFlow", "dayOps",
+  "median", "portKey", "lev", "portMatch", "portIdOf", "portsAll", "portOf", "portDays",
+  "notUsed", "inDayTZ", "visitFigures", "CMP_ROWS", "visitRows", "visitsBefore",
 ];
 
 function appScript(html){
