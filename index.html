@@ -512,6 +512,9 @@ tr.k-lower td,tr.k-hoist td{background:color-mix(in srgb,var(--accent) 8%,transp
 .ti-one,.ti-pont{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
 .ti-one b{font-size:20px} .ti-pont{background:var(--sea-tint);border-color:color-mix(in srgb,var(--sea) 30%,transparent)} .ti-pont b{font-family:var(--f-display);font-size:20px;color:var(--sea)}
 .ti-fix{width:100%;justify-content:center}
+.ti-iss{display:flex;flex-direction:column;gap:7px}
+.ti-iss > div{display:flex;align-items:center;gap:12px;padding:9px 10px 9px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.ti-iss p{margin:0;flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere} .ti-iss p b{display:block} .ti-iss small{display:block;color:var(--muted);font-size:12px;margin-top:2px} .ti-iss .btn{flex:none;min-height:44px}
 .ti-note{padding:10px 14px;border-radius:12px;background:var(--accent-soft);font-size:14px;display:flex;flex-direction:column;gap:2px}
 .backup{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)} .row-btns{display:flex;gap:8px;flex-wrap:wrap}
 .onlc{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -1273,7 +1276,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 74;
+const APP_VERSION = 75;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -3157,6 +3160,8 @@ function fixSteps(u, tgt){
 /* last arrival of a tender still alongside: how many pax it brought (shown only when tapped) */
 const lastOffTxt = u => u.lastOff && (u.loc === "shore" || (u.loc === "ship" && u.berth !== "SB" && u.berth !== "FALLS")) ? `Arrived ${fmtT(u.lastOff.t)} with <b>${u.lastOff.n}</b> pax${u.loc === "shore" ? " · landed" : " · back on board"}` : "";
 const lastOffLine = u => { const t = lastOffTxt(u); return t ? `<div class="ua-last">${t}</div>` : ""; };
+/* tablets and computers: the tender card opens with its details already shown (phones, also sideways, keep them folded under a form) */
+const roomy = () => matchMedia("(min-width: 600px) and (min-height: 500px)").matches;
 /* the tender card (Deck): the next action on top, details and other actions below */
 function unitModal(u){
   sheetUnit = u.id;
@@ -3193,18 +3198,18 @@ function unitModal(u){
     if (lastDepEv(u)) more.push(B("fixpax", "Correct pax · " + fmtT(lastDepEv(u).t)));
     if (u.loc === "ship" && u.berth !== "FALLS") more.push(B("move", "Change berth"));
     if (u.kind === "tender" && u.loc === "ship" && u.berth !== "SB" && u.berth !== "FALLS" && u.pax === 0) more.push(B("falls", "To the falls (hoist)"));
-    more.push(B("status", u.flag ? "Status: " + esc(STATUS[u.flag.status]) : "Set status"));
+    more.push(B("status", u.flag ? esc(STATUS[u.flag.status]) + " · change" : "Report problem", u.flag ? "danger" : ""));
     if (u.kind !== "shore") more.push(B("driver", "Change driver"));
     more.push(B("cap", `Max load (${u.cap ?? "—"})`));
   }
   more.push(B("note", u.note ? "Edit note" : "Add note"));
-  if (u.kind !== "shore") more.push(B("issue", "Report issue"));
+  if (!u.active && u.kind !== "shore") more.push(B("issue", "Report problem"));
   modal({title, submit,
     body: `${top || F ? `<div class="ua">${top}${F ? F.html : ""}${F && submit ? `<button type="submit" class="btn primary big ua-go">${esc(submit)}</button>` : ""}</div>` : ""}
       ${u.berth === "FALLS" && u.active ? `<div class="ua-row">${B("to-sb", "Back to stand-by (not hoisted)", "ghost")}</div>` : ""}
       ${u.kind === "shore" && u.active && u.loc !== "transit" ? `<div class="ua-row">${u.pax === 0 ? B("stow", "End service", "ghost endsvc") : `<span class="hint">${u.pax} pax on board · offload before ending service</span>`}${u.paused ? "" : B("pause", `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Pause (break)`, "ghost")}</div>` : ""}
       ${u.loc === "transit" && u.paxTbd && u.dir === "ship" ? `<div class="ua-row">${B("arr-ship", "Arrived Ship (enter pax and pontoon)", "ghost")}</div>` : ""}
-      <details class="ua-more" ${F ? "" : "open"}><summary>Details & more actions</summary>${infoBody(u, false)}<div class="ua-grid">${more.join("")}</div></details>`,
+      <details class="ua-more" ${F && !roomy() ? "" : "open"}><summary>Details & more actions</summary>${infoBody(u, false)}<div class="ua-grid">${more.join("")}</div></details>`,
     onOpen: f => { if (!F || u.loc === "transit") f.dataset.nofocus = 1; if (F && F.open) F.open(f);
       f.querySelectorAll("[data-m]").forEach(b => b.addEventListener("click", () => {
         const m = b.dataset.m;
@@ -3426,7 +3431,6 @@ function closeDayModal(){
 /* tender sheet: details, note, less frequent actions */
 function sheetModal(u){
   sheetUnit = u.id;
-  const isIss = S.data.issues.filter(i => i.status === "open" && i.unitName === u.name);
   const canHoist = u.active && u.pax === 0 && (u.loc === "ship" || (u.kind === "shore" && u.loc === "shore"));
   const status = !u.active ? "Not in service" : u.loc === "ship" ? berthName(u.berth) : u.loc === "transit" ? (u.dir === "shore" ? "→ Shore" : "← Ship") : "Shore";
   modal({title:`${u.full}`, submit:null,
@@ -3434,16 +3438,16 @@ function sheetModal(u){
         <div><span>${u.kind === "tender" ? "Lowered" : "On service"}</span><b class="mono">${fmtT(u.kind === "tender" ? u.lowered : u.since)}</b></div><div><span>Trips out / back</span><b>${u.tripsOut} / ${u.tripsBack}</b></div><div><span>Max load</span><b>${u.cap ?? "—"}</b></div></div>
       <label class="fld"><span>Note</span><textarea id="mNote" placeholder="e.g. Refuel at 15:30" ${isAdmin() ? "" : "readonly"}>${esc(u.note)}</textarea></label>
       ${isAdmin() ? `<button type="button" class="btn" id="mSaveNote">Save note</button>` : ""}
-      ${isIss.length ? `<div class="fld"><span>Open issues</span>${isIss.map(i => `<div class="warnbox"><b>${esc(i.category)}</b> · ${esc(i.text)}</div>`).join("")}</div>` : ""}
+      ${unitIssHTML(u)}
       ${isAdmin() && u.active ? `<div class="menu-list">
         ${u.loc === "ship" && u.berth === "SB" ? `<button type="button" class="btn" data-m="depart-shore">Depart → Shore from stand-by</button>` : ""}
         ${(u.loc === "transit" && u.dir === "ship") || (u.loc === "ship" && u.berth === "SB") ? `<button type="button" class="btn" data-m="plan">${u.plan ? "Change assigned pontoon (" + berthName(u.plan) + ")" : "Assign pontoon for arrival"}</button>` : ""}
         ${u.loc === "ship" ? `<button type="button" class="btn" data-m="move">Change berth (FWD / MIDSHIP / stand-by)</button>` : ""}
-        <button type="button" class="btn ${u.flag ? "danger" : ""}" data-m="status">${u.flag ? "Status: " + esc(STATUS[u.flag.status]) + " · change" : "Set status (technical issue, PVI/PDI, emergency)"}</button>
+        <button type="button" class="btn ${u.flag ? "danger" : ""}" data-m="status">${u.flag ? "Status: " + esc(STATUS[u.flag.status]) + " · change" : "Report problem"}</button>
         ${lastDepEv(u) ? `<button type="button" class="btn" data-m="fixpax">Correct pax (last departure ${fmtT(lastDepEv(u).t)})</button>` : ""}
         ${u.kind === "shore" ? "" : `<button type="button" class="btn" data-m="driver">Change driver</button>`}
         <button type="button" class="btn" data-m="cap">Set max load (now ${u.cap ?? "—"})</button>
-        ${u.kind === "shore" ? "" : `<button type="button" class="btn" data-m="issue">Report issue</button>`}
+        ${u.kind === "shore" || u.active ? "" : `<button type="button" class="btn" data-m="issue">Report problem</button>`}
         ${canHoist ? (u.kind === "tender" && u.berth === "FALLS" ? `<button type="button" class="btn danger" data-m="stow">Out of water · hoisted</button>` : u.kind === "tender" ? `<button type="button" class="btn danger" data-m="falls">To the falls (hoist)</button>` : `<button type="button" class="btn danger" data-m="stow">End service</button>`) : `<span class="hint">${u.kind === "tender" ? "Hoist is available when the tender is at the ship and empty." : "End service is available when the shoretender is empty and not under way."}</span>`}</div>`
       : canIssues() && u.kind !== "shore" ? `<div class="menu-list"><button type="button" class="btn" data-m="issue">Report issue</button></div>` : ""}`,
     onOpen: f => {
@@ -3458,7 +3462,7 @@ function sheetAct(u, m){
     onSubmit: f2 => { if (movedOn(u)) return false; const nb = f2.querySelector("#mBerth").dataset.val; if (nb !== u.berth) addEv("berth", u.id, {berth: nb}, clock(), `${u.full} → ${berthName(nb)}`); }});
   if (m === "driver") simpleModal(`${u.full} · Driver`, "Driver", "text", u.driver, v => addEv("driver", u.id, {driver: v}), true);
   if (m === "cap") simpleModal(`${u.full} · Max load`, "Max load (pax)", "number", u.cap ?? "", v => addEv("cap", u.id, {cap: Math.max(1, parseInt(v, 10) || 1)}));
-  if (m === "issue") issueModal(null, u.name);
+  if (m === "issue") issueModal(null, u.name, "");
   if (m === "status") statusModal(u);
   if (m === "plan") planModal(u);
   if (m === "fixpax") fixPaxModal(u);
@@ -3571,8 +3575,9 @@ const HELP = {
     <li>When a day is opened, type the port to find it: <b>Use port data</b> fills VHF, UHF and run. The pontoon side is never filled: it depends on the anchorage and the weather of the day.</li>
     <li><b>Deck</b>: <b>Edit port</b> changes name, VHF, UHF, run distance and notes. <b>Admin</b> can also delete a port or merge two ports written differently. <b>Edit</b> next to Shoretenders adds, removes or corrects them.</li></ul>`},
   issues:{t:"All issues · maintenance log", b:`<p>A permanent record of tender defects and the work done, kept across days.</p>
-    <ul><li><b>Report issue</b> (Deck, Tech): boat, category, date, time and what happened. Also from the tender’s card on the Board.</li>
-    <li><b>Resolve</b>: write what was done; the time is recorded. <b>Reopen</b> if it comes back.</li>
+    <ul><li><b>Report issue</b> (Deck, Tech): boat, category, date, time and what happened.</li>
+    <li><b>Report problem</b> (Deck, on the tender’s card on the Board): Emergency, Technical issue and PVI/PDI are shown to all; <b>Defect to log</b> only writes here.</li>
+    <li><b>Resolve</b>: write what was done; the time is recorded. Also from the Board: tap the tender. <b>Reopen</b> if it comes back.</li>
     <li>Filter by boat and status to see one tender’s history. <i>Seen N× before</i> flags a repeat of the same category on that boat.</li>
     <li>Boats with an open issue show ⚠ on the Board. Hotel can read but not write.</li>
     <li><b>Out of service</b> (Deck): tick it on an issue for a long-term defect. The boat shows grey on the Board, without the red alert, until <b>Back in service</b>.</li></ul>`},
@@ -3614,6 +3619,13 @@ function etaShore(st, u){
   if (!(u.loc === "transit" && u.dir === "shore")) return null;
   return u.since + (legAvg(st.legs.tOut) ?? legAvg(st.legs.tIn) ?? estRun()) * 60000;
 }
+/* open issues of a boat in its windows on the Board: Deck and Tech can close them here, same windows as in Tenders */
+const unitIssHTML = u => { const l = (S.data.issues || []).filter(i => i.status === "open" && i.unitName === u.name); if (!l.length) return "";
+  return `<div class="ti-iss">${l.map(i => `<div><p><b>${isOOS(i) ? "⛔ Out of service" : "⚠ " + esc(i.category)}</b>${esc(i.text)}<small>${dLabel(i.t, {day:"numeric", month:"short"})} · ${fmtT(i.t)}</small></p>${canIssues() && !S.rp ? `<button type="button" class="btn" data-iss="${i.id}">${isOOS(i) ? "Back in service" : "Resolve"}</button>` : ""}</div>`).join("")}</div>`; };
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("#modal-root [data-iss]"); if (!b) return;
+  const i = S.data.issues.find(x => x.id === b.dataset.iss);
+  if (!i || i.status !== "open"){ closeModal(); toast("Already resolved on another device"); return; }
+  if (isOOS(i)) oosBackModal(i); else resolveModal(i); });
 function infoBody(u, withFix){
   const now = clock();
   const toShip = u.loc === "transit" && u.dir === "ship", toShore = u.loc === "transit" && u.dir === "shore";
@@ -3638,6 +3650,7 @@ function infoBody(u, withFix){
         ${u.active ? `<div class="ti-pax">${u.paxTbd ? ringQ(u.cap, 72) : ringSVG(u.pax, u.cap, 72)}<small>${u.paxTbd ? "pax to confirm" : "pax on board"}</small></div>` : ""}
       </div>
       ${u.flag ? `<div class="flagl f-${u.flag.status}" style="flex-direction:row;gap:6px;padding:6px 10px">■ ${esc(STATUS[u.flag.status])}${u.flag.text ? ` · <em>${esc(u.flag.text)}</em>` : ""}</div>` : ""}
+      ${unitIssHTML(u)}
       ${leg}
       ${u.plan && (toShip || st === "sb") ? `<div class="ti-pont"><span>Pontoon on arrival</span><b>${berthName(u.plan)}</b></div>` : ""}
       ${u.note ? `<div class="ti-note"><span>Note</span>${esc(u.note)}</div>` : ""}
@@ -3690,15 +3703,22 @@ function fixPaxModal(u){
     onSubmit: f => { const v = f.querySelector("#mPax").value; if (v === "" || isNaN(+v)){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Enter the number of pax.</div>`; return false; }
       const n = Math.max(0, Math.round(+v)); if (!paxOK(f, "mPax", n, u.cap)) return false; if (tbd || n !== (e.pax ?? 0)){ S.store.updateEvent(day().id, e.id, {pax: n, paxTbd: false}); toast(tbd ? `${u.full} · ${n} pax confirmed` : `${u.full} · pax corrected ${e.pax ?? 0} → ${n}`); } }});
 }
+/* one window for every problem of a tender in service: the three statuses shown on the board, or a defect for the maintenance log only */
 function statusModal(u){
-  const cur = u.flag ? u.flag.status : "ok", sh = u.kind === "shore";
+  const cur = u.flag ? u.flag.status : "", sh = u.kind === "shore";
   const opt = (v, l, d) => `<button type="button" data-berth="${v}" aria-pressed="${cur === v}">${l}<small>${d}</small></button>`;
-  modal({title:`${u.full} · Status`, submit:"Save status",
-    body:`<div class="choice" id="mSt" data-val="${cur}" style="grid-template-columns:1fr 1fr">${opt("ok","Normal","in service")}${opt("tech","Technical issue", sh ? "shown to all · their own maintenance" : "stays in service, shown to all")}${opt("pvi","PVI/PDI", sh ? "shown to all · release when convenient" : "shown to all; hoist when convenient")}${opt("emergency","Emergency","red alert to all")}</div>
+  modal({title:`${u.full} · ${u.flag ? "Problem" : "Report problem"}`, submit: u.flag ? "Save" : "Report",
+    body:`<div class="choice" id="mSt" data-val="${cur}" style="grid-template-columns:1fr 1fr">${opt("emergency","Emergency","red alert to all")}${opt("tech","Technical issue", sh ? "shown to all · their own maintenance" : "stays in service, shown to all")}${opt("pvi","PVI/PDI", sh ? "shown to all · release when convenient" : "shown to all; hoist when convenient")}${sh ? "" : `<button type="button" id="mDef">Defect to log<small>maintenance log only, no alert</small></button>`}${u.flag ? opt("ok","Back to normal","problem over").replace("<button ", `<button style="grid-column:1/-1" `) : ""}</div>
       <label class="fld"><span>Details</span><input id="mStx" value="${esc(u.flag ? u.flag.text : "")}" placeholder="e.g. port engine overheating, returning to ship"></label>
-      ${sh ? "" : `<label class="toggles"><label><input type="checkbox" id="mStLog" ${canIssues() ? "checked" : "disabled"}>Also add to the maintenance log (technical issue)</label></label>`}${timeField("mT")}`,
-    onOpen: f => { f.dataset.nofocus = 1; bindChoice(f, "mSt"); },
-    onSubmit: f => { const v = f.querySelector("#mSt").dataset.val, tx = f.querySelector("#mStx").value.trim(), t = readTime(f, "mT"); if (t == null) return false;
+      ${sh ? "" : `<label class="toggles" id="mStLogL"><label><input type="checkbox" id="mStLog" ${canIssues() ? "checked" : "disabled"}>Also add to the maintenance log (write the details)</label></label>`}${timeField("mT")}<div id="mWarn"></div>`,
+    onOpen: f => { f.dataset.nofocus = 1; bindChoice(f, "mSt");
+      const box = f.querySelector("#mSt"), logL = f.querySelector("#mStLogL"), def = f.querySelector("#mDef");
+      const upd = () => { if (logL) logL.style.display = box.dataset.val === "tech" ? "" : "none"; if (box.dataset.val) f.querySelector("#mWarn").innerHTML = ""; };
+      box.addEventListener("click", upd); upd();
+      if (def) def.addEventListener("click", e => { e.stopPropagation(); issueModal(null, u.name, u.flag ? "" : f.querySelector("#mStx").value.trim()); }); },
+    onSubmit: f => { const v = f.querySelector("#mSt").dataset.val, tx = f.querySelector("#mStx").value.trim();
+      if (!v){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Choose the kind of problem.</div>`; return false; }
+      const t = readTime(f, "mT"); if (t == null) return false;
       const se = addEv("status", u.id, {status:v, text:tx}, t, v === "ok" ? `${u.full} back to normal` : `${u.full} · ${STATUS[v]}`);
       if (v === "emergency") emMark([isEm(u) ? u.flag.id : se.id]);
       if (v === "tech" && f.querySelector("#mStLog") && f.querySelector("#mStLog").checked && tx) S.store.saveIssue({id:"i" + uid(), unitName:u.name, category:"Other", text:tx, t, status:"open", port:day().port, dayId:day().id}); }});
@@ -3754,7 +3774,7 @@ function readDateTime(f){
   if (t > clock() + T_AHEAD){ timeErr(el, `${dLabel(t, {day:"numeric", month:"short"})} ${hm} is still to come. Check date and time.`); return null; }
   return t;
 }
-function issueModal(existing, unitName){
+function issueModal(existing, unitName, text0){
   const i = existing || {};
   const units = issueUnits(), t = i.t ?? clock();
   modal({title: existing ? `Edit issue · ${fullName(i.unitName)}` : "Report issue", submit: existing ? "Save" : "Log issue",
@@ -3762,7 +3782,8 @@ function issueModal(existing, unitName){
     body: `<div class="two"><label class="fld"><span>Unit</span><select id="mU">${units.map(n => `<option value="${esc(n)}" ${(i.unitName || unitName) === n ? "selected" : ""}>${esc(fullName(n))}</option>`).join("")}</select></label>
       <label class="fld"><span>Category</span><select id="mCat">${CATEGORIES.map(c => `<option ${i.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label></div>
       <div class="two"><label class="fld"><span>Date</span><input id="mD" type="date" value="${ymd(t)}"></label><label class="fld"><span>Time (24h)</span>${hmInput("mTi", fmtT(t))}</label></div>
-      <label class="fld"><span>Description</span><textarea id="mTx" required placeholder="What happened, and what was done">${esc(i.text || "")}</textarea></label>
+      <label class="fld"><span>Description</span><textarea id="mTx" required placeholder="What happened, and what was done">${esc(i.text || text0 || "")}</textarea></label>
+      ${existing ? "" : `<p class="hint" style="margin:0">Maintenance log only: the status on the Board does not change.${isAdmin() && text0 == null ? " For an emergency, tap the tender on the Board, then <b>Report problem</b>." : ""}</p>`}
       ${isAdmin() && (!existing || existing.status === "open") ? `<label class="toggles"><label><input type="checkbox" id="mOos" ${i.oos ? "checked" : ""}><span><b>Out of service</b> (long-term): the tender stays off the board, greyed, with no red alert, until <b>Back in service</b></span></label></label>` : ""}
       ${existing && existing.status === "resolved" ? `<label class="fld"><span>Resolution</span><textarea id="mRes">${esc(i.resolution || "")}</textarea></label>` : ""}<div id="mWarn"></div>`,
     onOpen: f => { f.dataset.nofocus = 1; const b = f.querySelector("#mDel"); if (b) b.addEventListener("click", () => {
