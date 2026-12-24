@@ -93,7 +93,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .demo.prac{position:sticky;top:var(--toph,56px);z-index:18}
 .rpd{flex:none;font-weight:700;font-size:13px;background:#f4b400;color:#1d1d1d;border-radius:5px;padding:2px 7px}
 .rpl{font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}.rpend{flex:none}
-.rps{display:flex;align-items:center;gap:10px}.rps i{font-style:normal;font-size:12px;color:var(--muted)}.rps input{flex:1;min-width:0;height:28px;margin:0;accent-color:var(--accent);cursor:pointer}
+.rps{display:flex;align-items:center;gap:10px}.rps i{font-style:normal;font-size:12px;color:var(--muted)}.rps input{flex:1;min-width:0;height:28px;margin:0;accent-color:var(--accent);cursor:pointer;touch-action:none}
 .rpc{display:flex;gap:8px;align-items:center}.rpc .btn{min-height:42px;white-space:nowrap}.rpp{display:inline-flex;align-items:center;justify-content:center;min-width:58px}.rpv{min-width:62px}.rptake{margin-left:auto}
 body.rp #app{padding-bottom:calc(var(--rph, 150px) + 12px)}
 body.rp .toast{bottom:calc(var(--rph, 150px) + 10px)}
@@ -1268,7 +1268,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 71;
+const APP_VERSION = 72;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2026,10 +2026,12 @@ function rpBar(){
   document.body.appendChild(b); document.body.classList.add("rp");
   const r = b.querySelector("input");
   r.addEventListener("input", () => { S.rp.drag = true; rpSeek(S.rp.from + r.value * 60000); });
-  r.addEventListener("change", () => { S.rp.drag = false; });
+  /* the finger is off the slider: also when the phone takes the touch away (scroll, edge gesture, notification) and "change" never comes */
+  const off = () => { if (S.rp) S.rp.drag = false; };
+  ["change", "pointerup", "pointercancel", "touchend", "touchcancel", "blur"].forEach(k => r.addEventListener(k, off));
   b.addEventListener("click", e => { const x = e.target.closest("[data-rp]"), R = S.rp; if (!x || !R) return;
     switch (x.dataset.rp){
-      case "play": if (!R.play && R.t >= R.to) R.t = R.from; R.play = !R.play; R.last = Date.now(); rpShow(); break;
+      case "play": if (!R.play && R.t >= R.to) R.t = R.from; R.play = !R.play; R.drag = false; R.last = Date.now(); rpShow(); break;
       case "back": rpSeek(R.t - 10 * 60000); break;
       case "fwd": rpSeek(R.t + 10 * 60000); break;
       case "speed": R.speed = RP_SPEEDS[(RP_SPEEDS.indexOf(R.speed) + 1) % RP_SPEEDS.length]; lsSet("tom.rpSpeed", String(R.speed)); rpSync(); break;
