@@ -1155,6 +1155,23 @@ td{vertical-align:middle}
   .logtab tbody tr{grid-template-areas:"t u u p" "t x x x" "t d d d"}
   .logtab.ed tbody tr{grid-template-areas:"t u u p e" "t x x x e" "t d d d e"}
 }
+/* ---- port line: tidy when it needs two rows, on one row when there is room ---- */
+.dayline{align-items:center}
+.dayline .dinfo{flex:1 1 auto}
+.dayline .dacts{margin-left:0;justify-content:flex-start}
+@media (min-width:761px){
+  .dayline{gap:6px}
+  .dayline .dinfo{gap:4px}
+  .dayline .dinfo > span, .dayline .dinfo > span.chn{padding:0 7px;font-size:12px;gap:4px}
+  .dayline .dinfo > span b, .dayline .dinfo > span.chn b{font-size:13px}
+  .dayline .dacts{gap:6px 5px}
+  .dayline .dacts .btn.small{padding-inline:7px;font-size:12px}
+}
+/* wide screens also show the last entry: it stays next to the channels */
+@media (min-width:1421px){
+  .dayline .dinfo:has(+ .sub){flex-grow:0}
+  .dayline .dinfo + .sub{flex:1 1 auto}
+}
 </style>
 
 <div id="app"></div>
@@ -1280,7 +1297,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 78;
+const APP_VERSION = 79;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
