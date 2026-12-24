@@ -1276,7 +1276,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 76;
+const APP_VERSION = 77;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -3717,7 +3717,7 @@ function statusModal(u){
   const cur = u.flag ? u.flag.status : "", sh = u.kind === "shore";
   const opt = (v, l, d) => `<button type="button" data-berth="${v}" aria-pressed="${cur === v}">${l}<small>${d}</small></button>`;
   modal({title:`${u.full} · ${u.flag ? "Problem" : "Report problem"}`, submit: u.flag ? "Save" : "Report",
-    body:`<div class="choice" id="mSt" data-val="${cur}" style="grid-template-columns:1fr 1fr">${opt("emergency","Emergency","red alert to all").replace("<button ", `<button style="grid-column:1/-1" `)}${opt("tech","Technical issue", sh ? "shown to all · their own maintenance" : "shown to all and in the maintenance log")}${opt("pvi","PVI/PDI", sh ? "shown to all · release when convenient" : "shown to all; hoist when convenient")}${u.flag ? opt("ok","Back to normal","problem over").replace("<button ", `<button style="grid-column:1/-1" `) : ""}</div>
+    body:`<div class="choice" id="mSt" data-val="${cur}" style="grid-template-columns:1fr 1fr">${opt("emergency","Emergency","red alert to all").replace("<button ", `<button style="grid-column:1/-1" `)}${opt("tech","Technical issue", sh ? "shown to all · their own maintenance" : "shown to all and in the maintenance log")}${opt("pvi","PVI/PDI", "shown to all")}${u.flag ? opt("ok","Back to normal","problem over").replace("<button ", `<button style="grid-column:1/-1" `) : ""}</div>
       <label class="fld"><span>Details</span><input id="mStx" value="${esc(u.flag ? u.flag.text : "")}" placeholder="e.g. port engine overheating, returning to ship"></label>
       ${timeField("mT")}<div id="mWarn"></div>`,
     onOpen: f => { f.dataset.nofocus = 1; bindChoice(f, "mSt");
