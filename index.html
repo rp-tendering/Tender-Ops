@@ -1214,7 +1214,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 66;
+const APP_VERSION = 67;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RECOVERY_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1690,11 +1690,11 @@ async function createFirebaseStore(){
   const listeners = [];
   /* is this device really receiving data? Wi-Fi can be on with no internet behind it, so the browser's own flag is not enough:
      "cached" = the server is not confirming the data; "ackLate" = the last "I am here" signal got no answer within 15 seconds */
-  const LOST_MS = 10000, ACK_MS = 15000; let on = false, cached = true, cachedAt = Date.now(), everOK = false, ackLate = 0, lostT = null, offSince = null;
+  const LOST_MS = 10000, ACK_MS = 15000; let on = false, cached = true, cachedAt = Date.now(), everOK = false, ackLate = 0, lostT = null, offSince = null, proven = false;
   function connCheck(){
     const was = [offline, everOK].join(), now = Date.now();
     const lost = !navigator.onLine || (on && (!!ackLate || (cached && now - cachedAt >= LOST_MS)));
-    if (on && !cached && !lost) everOK = true;
+    if (on && proven && !cached && !lost) everOK = true;
     if (lost && !offline) offSince = on && ackLate ? ackLate : on && cached ? cachedAt : now;
     offline = lost; clearTimeout(lostT); if (on && cached && !lost) lostT = setTimeout(connCheck, LOST_MS + 50 - (now - cachedAt));
     if (was !== [offline, everOK].join()) emit();
@@ -1703,12 +1703,18 @@ async function createFirebaseStore(){
   /* the "I am here" signal: no answer from the server within 15 seconds = no line. A timer that fires late means the device was asleep: wait again */
   function signal(p){
     const t0 = Date.now(); let t, at = t0; const arm = () => { at = Date.now(); t = setTimeout(() => { if (Date.now() - at > ACK_MS + 5000) return arm(); ackLate = t0; connCheck(); }, ACK_MS); }, end = () => { clearTimeout(t); ackLate = 0; connCheck(); };
-    arm(); p.then(end, end);
+    arm(); p.then(() => { proven = true; end(); }, end);
   }
   /* the browser says the network is back: stay Offline until the server itself has answered (one read) */
   function probe(){
     if (!on || !ackLate || !navigator.onLine) return;
     fs.collection("days").limit(1).get({source:"server"}).then(() => { ackLate = 0; connCheck(); }, () => { clearTimeout(probe.t); probe.t = setTimeout(probe, 5000); });
+  }
+  /* just opened: for some seconds Firestore can repeat the "all received" left by the previous opening, even with no line.
+     Online is shown only after the server has answered this opening (one read) */
+  function prove(){
+    clearTimeout(prove.t); if (!on || proven) return;
+    fs.collection("days").limit(1).get({source:"server"}).then(() => { proven = true; ackLate = 0; connCheck(); }, () => { clearTimeout(prove.t); prove.t = setTimeout(prove, 5000); });
   }
   /* until the server has sent the list, an empty list means "not here yet", not "nothing" */
   let daysOK = false, evOK = false;
@@ -1724,7 +1730,7 @@ async function createFirebaseStore(){
   }
   /* who is online: only Admin receives it. On every device it would cost one read per device per signal */
   function start(admin){
-    let first = true; on = true; daysOK = evOK = false; cached = true; cachedAt = Date.now(); everOK = false; ackLate = 0; connCheck();
+    let first = true; on = true; daysOK = evOK = false; cached = true; cachedAt = Date.now(); everOK = proven = false; ackLate = 0; connCheck(); prove();
     unsubs.push(fs.collection("days").orderBy("date","desc").limit(150).onSnapshot({includeMetadataChanges:true}, s => {
       const had = daysOK; if (!s.metadata.fromCache || s.docs.length) daysOK = true;
       setCached(s.metadata.fromCache); if (!first && !s.docChanges().length && had === daysOK) return; first = false;

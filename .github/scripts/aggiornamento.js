@@ -64,6 +64,12 @@
       .catch(function () {});
   }
 
+  /* copia dell'app sul dispositivo, per aprirla senza internet (vedi sw.js) */
+  if ("serviceWorker" in navigator) {
+    var reg = function () { navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).catch(function () {}); };
+    if (document.readyState === "complete") reg(); else addEventListener("load", reg);
+  }
+
   setTimeout(function () { check(false); }, 5000);
   setInterval(function () { check(false); }, CHECK);
   setInterval(function () { attempt(false); }, 30e3);
