@@ -1297,7 +1297,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 79;
+const APP_VERSION = 80;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -3031,6 +3031,8 @@ const CLOCK_GAP = 10 * 60000;
 function addEv(type, unit, extra, t, msg){
   t = t ?? clock();
   if (unit && MOVES.includes(type)) movesOf(S.data.events, unit).forEach(x => { if (x.t >= t && x.t - t <= CLOCK_GAP) t = x.t + 1; });
+  /* the newest status always counts: never before the last status, or the lowering, already logged for that boat */
+  if (unit && type === "status") S.data.events.forEach(x => { if (x.unit === unit && ["status", "activate", "shore_add"].includes(x.type) && x.t >= t) t = x.t + 1; });
   const e = Object.assign({id:"e" + uid(), c:seq(), type, unit:unit || null, t}, extra || {});
   S.store.addEvent(day().id, e);
   if (msg) toast(msg, e.id);
