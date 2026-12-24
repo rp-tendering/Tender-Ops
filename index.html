@@ -485,6 +485,10 @@ tr.k-lower td,tr.k-hoist td{background:color-mix(in srgb,var(--accent) 8%,transp
 .choice button{display:flex;flex-direction:column;align-items:center;gap:2px;border:2px solid var(--line);background:var(--surface-2);border-radius:12px;padding:12px 6px;cursor:pointer;font-family:var(--f-display);font-weight:700;font-size:19px;letter-spacing:.04em;text-transform:uppercase}
 .choice button small{font-family:var(--f-body);font-size:12px;font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0}
 .choice button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.modal:has(#mSt) footer{position:sticky;bottom:0;z-index:3;background:var(--surface);border-top:1px solid var(--line);padding-top:10px}
+.emty{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.emty button{border:2px solid var(--line);background:var(--surface);border-radius:10px;min-height:44px;padding:6px 8px;font-weight:700;font-size:15px;color:var(--ink);cursor:pointer}
+.emty button[aria-pressed="true"]{border-color:#d63031;background:#d63031;color:#fff}
 .choice button:disabled{opacity:.4;cursor:not-allowed}
 .menu-list{display:flex;flex-direction:column;gap:8px}
 .menu-list .btn{justify-content:flex-start;min-height:44px;font-size:15px}
@@ -1276,7 +1280,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 77;
+const APP_VERSION = 78;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -3576,7 +3580,7 @@ const HELP = {
     <li><b>Deck</b>: <b>Edit port</b> changes name, VHF, UHF, run distance and notes. <b>Admin</b> can also delete a port or merge two ports written differently. <b>Edit</b> next to Shoretenders adds, removes or corrects them.</li></ul>`},
   issues:{t:"All issues · maintenance log", b:`<p>A permanent record of tender defects and the work done, kept across days.</p>
     <ul><li><b>Report issue</b> (Deck, Tech): boat, category, date, time and what happened.</li>
-    <li><b>Report problem</b> (Deck, on the tender’s card on the Board): Emergency, Technical issue and PVI/PDI are shown to all. A <b>Technical issue</b> is also written here.</li>
+    <li><b>Report problem</b> (Deck, on the tender’s card on the Board): Emergency (choose the type), Technical issue and PVI/PDI are shown to all. A <b>Technical issue</b> is also written here.</li>
     <li><b>Resolve</b>: write what was done; the time is recorded. Also from the Board: tap the tender. <b>Reopen</b> if it comes back.</li>
     <li>Filter by boat and status to see one tender’s history. <i>Seen N× before</i> flags a repeat of the same category on that boat.</li>
     <li>Boats with an open issue show ⚠ on the Board. Hotel can read but not write.</li>
@@ -3712,18 +3716,27 @@ function techToLog(u, tx, t){
   S.store.saveIssue({id, unitName:u.name, category:"Other", text:tx || name, t, status:"open", port:day().port, dayId:day().id});
   return {iss:id, issNew:true};
 }
+/* kind of emergency: written in front of the details, so bar, pop-up, Board, Log and reports all show it; "Other" leaves only the details */
+const EM_TYPES = ["Man overboard","Fire / smoke","Medical","Water ingress","Collision","Grounding","Engine / steering","Other"];
+const emSplit = text => { const k = EM_TYPES.find(x => x !== "Other" && (text === x || String(text || "").startsWith(x + " · "))); return k ? {type:k, rest:text.slice(k.length + 3)} : {type:"Other", rest:text || ""}; };
 /* one window for every problem of a tender in service; a technical issue is also written in the maintenance log */
 function statusModal(u){
-  const cur = u.flag ? u.flag.status : "", sh = u.kind === "shore";
+  const cur = u.flag ? u.flag.status : "", sh = u.kind === "shore", em = isEm(u) ? emSplit(u.flag.text) : null;
   const opt = (v, l, d) => `<button type="button" data-berth="${v}" aria-pressed="${cur === v}">${l}<small>${d}</small></button>`;
   modal({title:`${u.full} · ${u.flag ? "Problem" : "Report problem"}`, submit: u.flag ? "Save" : "Report",
     body:`<div class="choice" id="mSt" data-val="${cur}" style="grid-template-columns:1fr 1fr">${opt("emergency","Emergency","red alert to all").replace("<button ", `<button style="grid-column:1/-1" `)}${opt("tech","Technical issue", sh ? "shown to all · their own maintenance" : "shown to all and in the maintenance log")}${opt("pvi","PVI/PDI", "shown to all")}${u.flag ? opt("ok","Back to normal","problem over").replace("<button ", `<button style="grid-column:1/-1" `) : ""}</div>
-      <label class="fld"><span>Details</span><input id="mStx" value="${esc(u.flag ? u.flag.text : "")}" placeholder="e.g. port engine overheating, returning to ship"></label>
+      <div class="fld" id="mEmT"${em ? "" : " hidden"}><span>Type of emergency</span><div class="emty">${EM_TYPES.map(x => `<button type="button" data-em="${x}" aria-pressed="${!!em && em.type === x}">${x}</button>`).join("")}</div></div>
+      <label class="fld"><span>Details</span><input id="mStx" value="${esc(em ? em.rest : u.flag ? u.flag.text : "")}" placeholder="e.g. port engine overheating, returning to ship"></label>
       ${timeField("mT")}<div id="mWarn"></div>`,
     onOpen: f => { f.dataset.nofocus = 1; bindChoice(f, "mSt");
-      f.querySelector("#mSt").addEventListener("click", () => { if (f.querySelector("#mSt").dataset.val) f.querySelector("#mWarn").innerHTML = ""; }); },
-    onSubmit: f => { const v = f.querySelector("#mSt").dataset.val, tx = f.querySelector("#mStx").value.trim();
+      const box = f.querySelector("#mSt"), ty = f.querySelector("#mEmT"), clr = () => { f.querySelector("#mWarn").innerHTML = ""; };
+      box.addEventListener("click", () => { if (box.dataset.val) clr(); ty.hidden = box.dataset.val !== "emergency"; });
+      ty.addEventListener("click", e => { const b = e.target.closest("[data-em]"); if (!b) return; clr(); ty.querySelectorAll("[data-em]").forEach(x => x.setAttribute("aria-pressed", x === b)); }); },
+    onSubmit: f => { const v = f.querySelector("#mSt").dataset.val; let tx = f.querySelector("#mStx").value.trim();
       if (!v){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Choose the kind of problem.</div>`; return false; }
+      if (v === "emergency"){ const b = f.querySelector('#mEmT [aria-pressed="true"]');
+        if (!b){ f.querySelector("#mWarn").innerHTML = `<div class="warnbox">Choose the type of emergency.</div>`; f.querySelector("#mWarn").scrollIntoView({block:"nearest"}); return false; }
+        if (b.dataset.em !== "Other") tx = b.dataset.em + (tx ? " · " + tx : ""); }
       const t = readTime(f, "mT"); if (t == null) return false;
       const ex = {status:v, text:tx};
       if (v === "tech" && !sh) Object.assign(ex, techToLog(u, tx, t));
