@@ -15,6 +15,7 @@
   });
 
   function busy() {
+    if (document.getElementById("rpbar")) return true;   /* replay in corso nella demo */
     var m = document.getElementById("modal-root");
     if (m && m.children.length) return true;
     var a = document.activeElement;
