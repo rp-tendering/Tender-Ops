@@ -3652,11 +3652,12 @@ function visitsBefore(d){
   const older = x => (x.date || "") < (d.date || "") || (x.date === d.date && (x.openedAt || 0) < (d.openedAt || 0));
   return portDays(P).filter(x => x.id !== d.id && x.status !== "open" && older(x)).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.openedAt || 0) - (a.openedAt || 0));
 }
-/* the last visit with trips (a call opened and then cancelled has none) */
-async function visitCmpLoad(d, list){
-  const c = S.cmp = {id: d.id, st: "loading", day: null, fig: null};
+/* the first of the list with trips (a call opened and then cancelled has none). last = the visit shown at the start; pick = the one chosen in the menu */
+async function visitCmpLoad(d, list, pick){
+  const c = S.cmp = {id: d.id, st: "loading", day: null, fig: null, pick: pick || null, last: pick && S.cmp ? S.cmp.last : null};
   try { for (const x of list){ const ev = await S.store.getEvents(x.id); if (!ev.length && ev.sure === false) throw new Error("offline");
       const fig = visitFigures(x, ev); if (fig.trips){ c.day = x; c.fig = fig; break; } }
+    if (!pick && c.day) c.last = c.day.id;
     c.st = "ok"; } catch(e){ c.st = "fail"; }
   if (S.cmp === c && S.view === "reports") render();
 }
@@ -3664,12 +3665,16 @@ function visitCmpHTML(R){
   const d = R.d; if (d.status === "open" || !(R.st.tripsOut + R.st.tripsBack)) return "";
   const list = visitsBefore(d); if (!list.length) return "";
   if (!S.cmp || S.cmp.id !== d.id) visitCmpLoad(d, list);
-  const c = S.cmp, box = (sub, body) => `<div class="rp-sec"><h3>Compared with last visit <small>${sub}</small>${repQ("Compared with last visit", true)}</h3>${body}</div>`;
+  const c = S.cmp, cur = c.pick || c.last, other = !!cur && cur !== c.last;
+  /* with more than one earlier visit, a menu chooses which one (those newer than the last visit had no trips) */
+  const opts = list.slice(Math.max(0, list.findIndex(x => x.id === c.last))).filter(x => x.id === cur || !x.summary || x.summary.tripsOut !== 0 || x.summary.tripsBack !== 0);
+  const menu = cur && opts.length > 1 ? `<div class="rp-flt"><label class="lbl" for="cmpV">Compare with</label><select class="f" id="cmpV" data-act="cmp-visit">${opts.map(x => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${fmtDate(x.date)}${x.id === c.last ? " · last visit" : ""}</option>`).join("")}</select></div>` : "";
+  const box = (sub, body) => `<div class="rp-sec"><h3>Compared with ${other ? "an earlier" : "last"} visit <small>${sub}</small>${repQ("Compared with last visit", true)}</h3>${menu}${body}</div>`;
   if (c.st === "loading") return box(esc(d.port), `<p class="hint" style="margin:0">Loading…</p>`);
-  if (c.st === "fail") return box(esc(d.port), `<p class="rp-empty">The last visit could not be loaded. Open this report again when online.</p>`);
-  if (!c.day) return "";
+  if (c.st === "fail") return box(esc(d.port), `<p class="rp-empty">${other ? "This" : "The last"} visit could not be loaded. Open this report again when online.</p>`);
+  if (!c.day) return c.pick ? box(esc(d.port), `<p class="rp-empty">No trips were logged on that visit.</p>`) : "";
   const dt = x => fmtDate(x.date).replace(/^\w+, /, ""), sm = t => t ? `<small>${esc(t)}</small>` : "";
-  return box(esc(d.port), `<div class="tablebox"><table class="cmpt"><thead><tr><th></th><th>This visit<small>${dt(d)}</small></th><th>Last visit<small>${dt(c.day)}</small></th><th>Difference</th></tr></thead><tbody>
+  return box(esc(d.port), `<div class="tablebox"><table class="cmpt"><thead><tr><th></th><th>This visit<small>${dt(d)}</small></th><th>${other ? "Earlier" : "Last"} visit<small>${dt(c.day)}</small></th><th>Difference</th></tr></thead><tbody>
     ${visitRows(visitFigures(d, repEvents()), c.fig).map(r => r.length ? `<tr class="grp"><td colspan="4">${r[0]}</td></tr>` : `<tr><td>${r.label}</td><td><b>${r.now}</b>${sm(r.nowT)}</td><td class="was">${r.was}${sm(r.wasT)}</td><td>${r.diff}</td></tr>`).join("")}</tbody></table></div>`);
 }
 function repCountScreen(R){
@@ -3706,7 +3711,7 @@ function repHelp(k){
     "Passenger flow": `<p><b>Bars</b>: passengers that left in each clock hour, to shore (blue) and back to the ship (orange).</p><p><b>Peak</b>: the most passengers carried in any 60 minutes in a row, with the time it started.</p><p><b>90% ashore by</b>: when 90% of the passengers going ashore had left the ship, the end of the main flow.</p><p><b>Line</b>: people ashore through the day (right scale), from the tender counts, set again at each sync. Between syncs it follows the tender counts, so it can be too high or too low until the next sync: sync about every hour keeps it right.</p><p><b>Dashed lines</b>: Open Tender, recovery and last tender.</p>`,
     "Boats": `<p>For each boat that made trips:</p><ul><li><b>Avg load</b>: passengers per trip, and as % of the boat’s max load. Green bar 85% or more, grey under 40%.</li><li><b>Empty runs</b>: departures with 0 passengers.</li><li><b>Round trip</b>: from departure at the ship to back at the ship, typical and longest.</li><li><b>Run out · back</b>, <b>at pier</b> (alongside ashore) and <b>at ship</b> (from arrival to the next departure): typical times of that boat.</li><li><b>Speed</b>: run distance of the port ÷ run time, when the distance is set in Ports.</li></ul><p class="hint">Trips logged after the fact are left out of the times.</p>`,
     "Pontoons": `<p><b>Waiting for a pontoon</b>: time a boat coming back from shore stayed on stand-by at the ship before going alongside a pontoon. Stand-by after lowering or at the start of service is not counted.</p><p><b>Occupied</b>: share of the operating time (first to last departure) with a boat alongside that pontoon, with how many boats went alongside and the typical time each stayed.</p><p><b>No boat alongside</b>: total time with no boat at either pontoon, from the first boat alongside to the last departure to shore, with the longest gaps. Guests ready to go ashore had no boat to board.</p><p class="hint">Long waits with pontoons always occupied mean the pontoons were the limit, not the number of boats. Long gaps with no boat alongside mean too few boats for the cycle.</p>`,
-    "Compared with last visit": `<p>The figures of this day next to those of the <b>last closed visit to the same port</b> before it. Both come from the logs and are worked out in the same way as in the rest of this report.</p><p><b>Difference</b> = this visit − last visit. It is not coloured, because more or less is not always better: a longer time at the ship may only mean a quieter day.</p><p class="hint">Not shown while the day is still open, or if the port has no earlier visit with trips.</p>`,
+    "Compared with last visit": `<p>The figures of this day next to those of the <b>last closed visit to the same port</b> before it. If there are more, choose another one in <b>Compare with</b>. Both come from the logs and are worked out in the same way as in the rest of this report.</p><p><b>Difference</b> = this visit − the other visit. It is not coloured, because more or less is not always better: a longer time at the ship may only mean a quieter day.</p><p class="hint">Not shown while the day is still open, or if the port has no earlier visit with trips.</p>`,
     "Passenger count": `<p><b>To shore − back = difference.</b> If all the counts were right and everyone came back, the difference would be 0.</p><p>Each <b>sync</b> sets the number ashore from the CMC count (off ship − people on tenders). Its correction shows how far the tender counts had drifted, and the trips since the sync before show where to look.</p><p>A large correction usually means <b>incorrect numbers reported by the tenders</b> or <b>numbers entered incorrectly by the operator</b>. Syncing about every hour keeps each correction small and easy to trace.</p>`};
   modal({title: k, submit: "", body: `<div class="rph">${H[k] || ""}</div>`, onOpen: f => { f.dataset.nofocus = 1; }});
 }
@@ -4545,6 +4550,7 @@ document.addEventListener("change", e => {
   const el = e.target; if (!el.dataset || !el.dataset.act) return;
   if (el.dataset.act === "log-unit"){ S.logUnit = el.value; render(); }
   if (el.dataset.act === "rep-day"){ repLoad(el.value); }
+  if (el.dataset.act === "cmp-visit"){ const d = repDay(), x = d && visitsBefore(d).find(v => v.id === el.value); if (x){ visitCmpLoad(d, [x], x.id); render(); } }
   if (el.dataset.act === "issue-unit"){ S.issueUnit = el.value; render(); }
   if (el.dataset.act === "issue-status"){ S.issueStatus = el.value; render(); }
 });
