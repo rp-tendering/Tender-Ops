@@ -17,7 +17,7 @@ const NAMES = [
   "esc", "_c", "uid", "seq", "pad", "DEV_TZ", "TZ", "tzp", "fmtT", "ymd", "hmToMs", "fmtDur", "num", "clean",
   "berthName", "fullName", "pontoonsOf", "paxOpen", "compute", "paxOnTenders", "ashoreFromOff", "inService", "isEm", "canCarry", "STATUS",
   "freeBerths", "dayTimes", "DAY_MS", "T_AHEAD", "minOf", "MOVES", "movesOf", "daySpan", "placeTime", "placeEdit", "placeMissing", "isOOS", "oosOf", "legAvg", "estRun", "recoverList", "returnWindow", "outRush", "RETURN_MARGIN", "returnPlan", "near5", "nbsp", "durH", "andList", "returnText", "estimate", "capacity", "legMed", "dayLegs", "summaryOf", "makeSample",
-  "reportOf", "repCountCheck", "periodFactsOf", "periodTotals", "dayFlow", "OOS_FROM", "serviceSegs", "dayOps",
+  "reportOf", "repCountCheck", "periodFactsOf", "periodTotals", "dayFlow", "OOS_FROM", "serviceSegs", "cutOos", "dayOps",
   "median", "portKey", "lev", "portMatch", "portIdOf", "portsAll", "portOf", "portDays",
   "notUsed", "inDayTZ", "visitFigures", "CMP_ROWS", "visitRows", "visitsBefore",
 ];

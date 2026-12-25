@@ -1299,7 +1299,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 83;
+const APP_VERSION = 84;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -4102,7 +4102,7 @@ function repHelp(k){
     "Running hours by boat": `<p>For each boat: when it was lowered and out of the water, and the time in the water in between (h:mm). Lowered again later? The times are added up and marked ×2.</p><p>Shoretenders show their time on service (*), from start to end of service; they are not in the own tenders total.</p><p>The bar shows the day: blue in the water, brown on service, white marks = departures to shore.</p>`,
     "Passenger flow": `<p><b>Bars</b>: passengers that left in each clock hour, to shore (blue) and back to the ship (orange).</p><p><b>Peak</b>: the most passengers carried in any 60 minutes in a row, with the time it started.</p><p><b>90% ashore by</b>: when 90% of the passengers going ashore had left the ship, the end of the main flow.</p><p><b>Line</b>: people ashore through the day (right scale), from the tender counts, set again at each sync. Between syncs it follows the tender counts, so it can be too high or too low until the next sync: sync about every hour keeps it right.</p><p><b>Dashed lines</b>: Open Tender, recovery and last tender.</p>`,
     "Boats": `<p>For each boat that made trips:</p><ul><li><b>Avg load</b>: passengers per trip, and as % of the boat’s max load. Green bar 85% or more, grey under 40%.</li><li><b>Empty runs</b>: departures with 0 passengers.</li><li><b>Round trip</b>: from departure at the ship to back at the ship, typical and longest.</li><li><b>Run out · back</b>, <b>at pier</b> (alongside ashore) and <b>at ship</b> (from arrival to the next departure): typical times of that boat.</li><li><b>Speed</b>: run distance of the port ÷ run time, when the distance is set in Ports.</li></ul><p class="hint">Trips logged after the fact are left out of the times.</p>`,
-    "Pontoons": `<p><b>Waiting for a pontoon</b>: time a boat coming back from shore stayed on stand-by at the ship before going alongside a pontoon. Stand-by after lowering or at the start of service is not counted.</p><p><b>Occupied</b>: share of the operating time (first to last departure) with a boat alongside that pontoon, with how many boats went alongside and the typical time each stayed.</p><p><b>No boat alongside</b>: total time with no boat at either pontoon, from the first boat alongside to the last departure to shore, with the longest gaps. Guests ready to go ashore had no boat to board.</p><p class="hint">Long waits with pontoons always occupied mean the pontoons were the limit, not the number of boats. Long gaps with no boat alongside mean too few boats for the cycle.</p>`,
+    "Pontoons": `<p><b>Waiting for a pontoon</b>: time a boat coming back from shore stayed on stand-by at the ship before going alongside a pontoon. Stand-by after lowering or at the start of service is not counted.</p><p><b>Occupied</b>: share of the operating time (first to last departure) with a boat alongside that pontoon, with how many boats went alongside and the typical time each stayed.</p><p><b>No boat alongside</b>: total time with no boat at either pontoon, from the first boat alongside to the last departure to shore, with the longest gaps. Guests ready to go ashore had no boat to board.</p><p>A tender <b>Out of service</b> is left out of these figures, also when it is at a pontoon.</p><p class="hint">Long waits with pontoons always occupied mean the pontoons were the limit, not the number of boats. Long gaps with no boat alongside mean too few boats for the cycle.</p>`,
     "Compared with last visit": `<p>The figures of this day next to those of the <b>last closed visit to the same port</b> before it. If there are more, choose another one in <b>Compare with</b>. Both come from the logs and are worked out in the same way as in the rest of this report.</p><p><b>Difference</b> = this visit − the other visit. It is not coloured, because more or less is not always better: a longer time at the ship may only mean a quieter day.</p><p class="hint">Not shown while the day is still open, or if the port has no earlier visit with trips.</p>`,
     "Passenger count": `<p><b>To shore − back = difference.</b> If all the counts were right and everyone came back, the difference would be 0.</p><p>Each <b>sync</b> sets the number ashore from the CMC count (off ship − people on tenders). Its correction shows how far the tender counts had drifted, and the trips since the sync before show where to look.</p><p>A large correction usually means <b>incorrect numbers reported by the tenders</b> or <b>numbers entered incorrectly by the operator</b>. Syncing about every hour keeps each correction small and easy to trace.</p>`};
   modal({title: k, submit: "", body: `<div class="rph">${H[k] || ""}</div>`, onOpen: f => { f.dataset.nofocus = 1; }});
@@ -4657,23 +4657,26 @@ function flowHTML(R){
 /* a boat's times in the water without the time it was marked Out of service (from the tick to Back in service).
    Issues ticked before v71 have no oosSince: the tick exists since 7 Dec 2026, so never earlier than that */
 const OOS_FROM = Date.UTC(2026, 11, 7);
-function serviceSegs(r){
-  if (r.u.kind !== "tender") return r.segs;
-  return (S.data.issues || []).filter(i => i.oos && i.unitName === r.u.name).reduce((segs, i) => {
+const serviceSegs = r => cutOos(r.u, r.segs);
+function cutOos(u, list){
+  if (!u || u.kind !== "tender") return list;
+  return (S.data.issues || []).filter(i => i.oos && i.unitName === u.name).reduce((segs, i) => {
     const a = i.oosSince || Math.max(i.t, OOS_FROM), b = i.status === "open" ? Infinity : i.resolvedAt || a;
     return segs.flatMap(sg => b <= a || b <= sg.a || a >= sg.b ? [sg] : [{a: sg.a, b: a}, {a: b, b: sg.b}].filter(x => x.b > x.a));
-  }, r.segs);
+  }, list);
 }
 function dayOps(R){
   const st = R.st, L = st.log, M = 60000, units = {};
-  const U = id => units[id] = units[id] || {legs:{out:[], pier:[], back:[], ship:[], round:[]}, outN:0, outPax:0, backN:0, backPax:0, empty:0, sb:null, pon:null, dS:null, aS:null, dSh:null, aSh:null};
+  const U = id => units[id] = units[id] || {id, legs:{out:[], pier:[], back:[], ship:[], round:[]}, outN:0, outPax:0, backN:0, backPax:0, empty:0, sb:null, pon:null, dS:null, aS:null, dSh:null, aSh:null};
   const waits = [], along = [], pons = {FWD:{n:0, ms:0, stays:[]}, MID:{n:0, ms:0, stays:[]}};
-  const endPon = (u, t) => { if (u.pon){ const P = pons[u.pon.b]; if (P){ const d = t - u.pon.t; P.ms += d; P.n++; if (d >= M) P.stays.push(d / M); along.push([u.pon.t, t]); } u.pon = null; } };
+  /* the time a tender is Out of service stays out of the pontoon figures: no wait, no stay, not alongside */
+  const inSvc = (u, a, b) => cutOos(st.units[u.id], [{a, b}]), sumMs = l => l.reduce((q, x) => q + x.b - x.a, 0);
+  const endPon = (u, t) => { if (u.pon){ const P = pons[u.pon.b], on = P ? inSvc(u, u.pon.t, t) : []; if (on.length){ const d = sumMs(on); P.ms += d; P.n++; if (d >= M) P.stays.push(d / M); on.forEach(x => along.push([x.a, x.b])); } u.pon = null; } };
   const atPon = (u, b, t) => { endPon(u, t); if (b === "FWD" || b === "MID") u.pon = {b, t}; };
   let afterFact = 0, fixed = 0;
   L.forEach((l, i) => { const e = l.e; if (e.fix) fixed++; if (!l.unitId) return; const u = U(l.unitId);
     if (e.type === "activate" || e.type === "shore_add"){ u.sb = null; atPon(u, e.berth, e.t); }
-    else if (e.type === "berth"){ if (u.sb != null && (e.berth === "FWD" || e.berth === "MID")){ waits.push((e.t - u.sb) / M); u.sb = null; } if (e.berth === "SB") u.sb = null; atPon(u, e.berth, e.t); }
+    else if (e.type === "berth"){ if (u.sb != null && (e.berth === "FWD" || e.berth === "MID")){ const w = inSvc(u, u.sb, e.t); if (w.length) waits.push(sumMs(w) / M); u.sb = null; } if (e.berth === "SB") u.sb = null; atPon(u, e.berth, e.t); }
     else if (e.type === "depart"){ endPon(u, e.t); u.sb = null; const pax = +e.pax || 0; if (!pax) u.empty++;
       if (e.dir === "shore"){ u.outN++; u.outPax += pax; if (u.aSh != null && !e.fix && e.t - u.aSh < 120 * M) u.legs.ship.push((e.t - u.aSh) / M); u.dS = e.t; }
       else { u.backN++; u.backPax += pax; if (u.aS != null && !e.fix && e.t - u.aS < 180 * M) u.legs.pier.push((e.t - u.aS) / M); u.dSh = e.t; }
@@ -4685,7 +4688,7 @@ function dayOps(R){
         u.aSh = e.t; if (e.berth === "SB") u.sb = e.t; atPon(u, e.berth, e.t); } }
     else if (e.type === "falls" || e.type === "deactivate"){ endPon(u, e.t); u.sb = null; } });
   const end = L.length ? L[L.length - 1].e.t : 0; Object.values(units).forEach(u => endPon(u, end));
-  const deps = L.filter(l => l.e.type === "depart"), span = deps.length > 1 ? deps[deps.length - 1].e.t - deps[0].e.t : 0;
+  const deps = L.filter(l => l.e.type === "depart"), svcDeps = deps.filter(l => inSvc({id: l.unitId}, l.e.t, l.e.t).length), span = svcDeps.length > 1 ? svcDeps[svcDeps.length - 1].e.t - svcDeps[0].e.t : 0;
   const boats = R.rows.filter(r => r.u.tripsOut + r.u.tripsBack).map(r => { const u = units[r.u.id] || U(r.u.id), cap = r.u.cap || null, avgO = u.outN ? u.outPax / u.outN : null, avgB = u.backN ? u.backPax / u.backN : null;
     return {r, cap, outN:u.outN, backN:u.backN, avgO, avgB, pO: cap && avgO != null ? avgO / cap * 100 : null, pB: cap && avgB != null ? avgB / cap * 100 : null, empty:u.empty,
       round: legMed(u.legs.round), roundMax: u.legs.round.length ? Math.max(...u.legs.round) : null, out: legMed(u.legs.out), back: legMed(u.legs.back), pier: legMed(u.legs.pier), ship: legMed(u.legs.ship)}; });
@@ -4698,7 +4701,7 @@ function dayOps(R){
   const syncs = L.filter(l => l.e.type === "sync").map(l => l.e.t), firstDep = deps.length ? deps[0].e.t : null, lastDep = deps.length ? deps[deps.length - 1].e.t : null;
   let gap = null; if (firstDep != null){ const pts = [firstDep, ...syncs.filter(t => t > firstDep && t < lastDep), lastDep]; for (let i = 1; i < pts.length; i++){ const g = pts[i] - pts[i - 1]; if (!gap || g > gap.ms) gap = {ms:g, a:pts[i - 1], b:pts[i]}; } }
   /* time with no boat alongside either pontoon, from the first boat alongside to the last departure to shore */
-  const lastOut = deps.filter(l => l.e.dir === "shore").reduce((a, l) => Math.max(a, l.e.t), 0), gaps = [];
+  const lastOut = svcDeps.filter(l => l.e.dir === "shore").reduce((a, l) => Math.max(a, l.e.t), 0), gaps = [];
   if (along.length && lastOut){ along.sort((a, b) => a[0] - b[0]); let cur = along[0][1];
     along.forEach(([a, b]) => { if (a > lastOut) return; if (a - cur >= M) gaps.push({a: cur, b: a, min: (a - cur) / M}); cur = Math.max(cur, b); }); }
   const noBoat = gaps.length ? {total: gaps.reduce((s, g) => s + g.min, 0), n: gaps.length, top: gaps.slice().sort((x, y) => y.min - x.min)} : null;
