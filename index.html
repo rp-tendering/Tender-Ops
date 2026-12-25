@@ -1299,7 +1299,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 84;
+const APP_VERSION = 85;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2585,7 +2585,7 @@ function rowHTML(u){
       <span class="bn${u.kind === "shore" && u.name.length > 4 ? " long" : ""}"><span class="nm">${nameHTML(u.name)}</span></span>
       ${u.kind === "shore" ? `<span class="drv shd">Shore<wbr>tender</span>` : `<span class="drv"><span class="dl">Driver </span><b>${esc(u.driver || "—")}</b></span>`}
       ${u.flag ? `<span class="flagl f-${u.flag.status}">${u.flag.status === "emergency" ? `<span><span class="sq">■ </span>EMERGENCY</span>` : u.flag.status === "pvi" ? `<span><span class="sq">■ </span>PVI/PDI</span>` : `<span><span class="sq">■ </span>Technical issue</span>`}${u.flag.text ? `<em>${esc(u.flag.text)}</em>` : ""}</span>` : ""}
-      ${openIs || u.note || (oos && u.active && !oosWaiting(u)) ? `<span class="marks">${oos && u.active && !oosWaiting(u) ? `<span class="oos">⛔ out of service</span>` : ""}${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt">✎ note</span>` : ""}</span>` : ""}</button>`;
+      ${openIs || u.note || (oos && u.active) ? `<span class="marks">${oos && u.active ? `<span class="oos">⛔ out of service</span>` : ""}${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt">✎ note</span>` : ""}</span>` : ""}</button>`;
   if (!u.active){
     if (oos) return `<div class="grow off oosrow${isEm(u) ? " fl-emergency" : ""}">${emRow(u)}${cb}<div class="offc">${boatSVG(false, "muted", u.num)}<div><b>Out of service</b></div></div><div class="ca"></div></div>`;
     return `<div class="grow off${isEm(u) ? " fl-emergency" : ""}">${emRow(u)}${cb}<div class="offc"${isAdmin() ? ` role="button" tabindex="0" data-act="${S.edit ? "fixcell" : "unit"}" data-col="ship" data-u="${u.id}" title="Tap to lower"` : ""}>${boatSVG(false, "muted" + (u.kind === "shore" ? " shore" : ""), u.num)}<div><b>Not in service</b><div>${u.hoisted ? "Hoisted " + fmtT(u.hoisted) : u.kind === "tender" ? "Stowed" : "Released"}</div></div></div>
