@@ -135,3 +135,25 @@ test("guests on a tender marked Out of service stay in every count", () => {
     assert.equal(b.p.people, a.p.people); assert.equal(b.p.onBoats, a.p.onBoats); assert.equal(b.p.own, 3);
   }
 });
+
+test("Day report, capacity by hour: no tender while it is Out of service", () => {
+  const day = {id: "r", date: DATE, total: 4000, tz: 0, status: "closed", estRun: 20}, ev = []; let c = 0;
+  const E = (hm, e) => ev.push(Object.assign({id: "r" + (++c), c, t: at(hm)}, e));
+  for (const unit of ["T11", "T17"]) E("08:00", {type: "activate", unit, cap: 170, berth: "SB"});
+  for (const h of ["08", "10"]) { E(h + ":10", {type: "depart", unit: "T11", dir: "shore", pax: 100}); E(h + ":30", {type: "arrive", unit: "T11", at: "shore"}); E(h + ":40", {type: "depart", unit: "T11", dir: "ship", pax: 0}); E((h === "08" ? "09" : "11") + ":00", {type: "arrive", unit: "T11", at: "ship", berth: "FWD"}); }
+  E("09:15", {type: "depart", unit: "T11", dir: "shore", pax: 50}); E("09:35", {type: "arrive", unit: "T11", at: "shore"}); E("09:42", {type: "depart", unit: "T11", dir: "ship", pax: 0}); E("10:00", {type: "arrive", unit: "T11", at: "ship", berth: "FWD"});
+  for (const unit of ["T11", "T17"]) E("12:00", {type: "deactivate", unit});
+  ev.sort((a, b) => a.t - b.t || a.c - b.c);
+  const rep = issues => { A.S.data.issues = issues; const R = A.reportOf(day, ev), H = A.dayOps(R).hours; A.S.data.issues = []; return {R, by: Object.fromEntries(H.map(h => [h.h, h]))}; };
+  const plain = rep([]), oos = o => Object.assign({id: "i", unitName: "T17", oos: true, status: "open", t: at("08:00") - 20 * 864e5}, o);
+  assert.equal(plain.by[9].boats, 2);
+  const out = rep([oos()]);
+  for (const h of [8, 9, 10]){ assert.equal(out.by[h].boats, 1); assert.equal(out.by[h].lift, Math.round(plain.by[h].lift / 2)); assert.equal(out.by[h].carried, plain.by[h].carried); }
+  assert.equal(out.R.waterOwn, plain.R.waterOwn, "running hours unchanged");
+  const back = rep([oos({status: "resolved", resolvedAt: at("10:00")})]);
+  assert.equal(back.by[9].boats, 1); assert.equal(back.by[10].boats, 2); assert.equal(back.by[10].lift, plain.by[10].lift);
+  const later = rep([oos({oosSince: at("13:00")})]);
+  assert.equal(later.by[9].boats, 2, "ticked after the day: that day does not change");
+  assert.equal(rep([oos({oos: false})]).by[9].boats, 2);
+  assert.equal(rep([oos(), oos({id: "i2", oosSince: at("09:00"), status: "resolved", resolvedAt: at("10:00")})]).by[10].boats, 1, "two issues");
+});

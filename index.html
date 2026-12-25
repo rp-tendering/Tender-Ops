@@ -1297,7 +1297,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 81;
+const APP_VERSION = 82;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -4649,6 +4649,16 @@ function flowHTML(R){
 
 
 /* ---------------- operations analysis: boats, pontoons, capacity, data quality ---------------- */
+/* a boat's times in the water without the time it was marked Out of service (from the tick to Back in service).
+   Issues ticked before v71 have no oosSince: the tick exists since 7 Dec 2026, so never earlier than that */
+const OOS_FROM = Date.UTC(2026, 11, 7);
+function serviceSegs(r){
+  if (r.u.kind !== "tender") return r.segs;
+  return (S.data.issues || []).filter(i => i.oos && i.unitName === r.u.name).reduce((segs, i) => {
+    const a = i.oosSince || Math.max(i.t, OOS_FROM), b = i.status === "open" ? Infinity : i.resolvedAt || a;
+    return segs.flatMap(sg => b <= a || b <= sg.a || a >= sg.b ? [sg] : [{a: sg.a, b: a}, {a: b, b: sg.b}].filter(x => x.b > x.a));
+  }, r.segs);
+}
 function dayOps(R){
   const st = R.st, L = st.log, M = 60000, units = {};
   const U = id => units[id] = units[id] || {legs:{out:[], pier:[], back:[], ship:[], round:[]}, outN:0, outPax:0, backN:0, backPax:0, empty:0, sb:null, pon:null, dS:null, aS:null, dSh:null, aSh:null};
@@ -4675,10 +4685,10 @@ function dayOps(R){
     return {r, cap, outN:u.outN, backN:u.backN, avgO, avgB, pO: cap && avgO != null ? avgO / cap * 100 : null, pB: cap && avgB != null ? avgB / cap * 100 : null, empty:u.empty,
       round: legMed(u.legs.round), roundMax: u.legs.round.length ? Math.max(...u.legs.round) : null, out: legMed(u.legs.out), back: legMed(u.legs.back), pier: legMed(u.legs.pier), ship: legMed(u.legs.ship)}; });
   /* capacity by hour: seats the boats in service could lift (one cycle each) against passengers carried */
-  const G = dayLegs(st), cyc = G.round != null && G.ship != null ? G.round + G.ship : st.cycleAvg, F = dayFlow(R), hours = [];
+  const G = dayLegs(st), cyc = G.round != null && G.ship != null ? G.round + G.ship : st.cycleAvg, F = dayFlow(R), hours = [], svc = R.rows.map(r => ({cap: r.u.cap || 0, segs: serviceSegs(r)}));
   if (F && cyc) F.bins.forEach(b => { const h0 = b.t, h1 = b.t + 3600e3;
-    const lift = R.rows.reduce((q, r) => q + r.segs.reduce((qq, sg) => { const ov = Math.max(0, Math.min(sg.b, h1) - Math.max(sg.a, h0)); return qq + (r.u.cap || 0) * (ov / M) / cyc; }, 0), 0);
-    const boatsIn = R.rows.filter(r => r.segs.some(sg => sg.a < h1 && sg.b > h0)).length;
+    const lift = svc.reduce((q, r) => q + r.segs.reduce((qq, sg) => { const ov = Math.max(0, Math.min(sg.b, h1) - Math.max(sg.a, h0)); return qq + r.cap * (ov / M) / cyc; }, 0), 0);
+    const boatsIn = svc.filter(r => r.segs.some(sg => sg.a < h1 && sg.b > h0)).length;
     hours.push({h:b.h, boats:boatsIn, lift: Math.round(lift), carried: b.out + b.back, pct: lift ? (b.out + b.back) / lift * 100 : null}); });
   const syncs = L.filter(l => l.e.type === "sync").map(l => l.e.t), firstDep = deps.length ? deps[0].e.t : null, lastDep = deps.length ? deps[deps.length - 1].e.t : null;
   let gap = null; if (firstDep != null){ const pts = [firstDep, ...syncs.filter(t => t > firstDep && t < lastDep), lastDep]; for (let i = 1; i < pts.length; i++){ const g = pts[i] - pts[i - 1]; if (!gap || g > gap.ms) gap = {ms:g, a:pts[i - 1], b:pts[i]}; } }
