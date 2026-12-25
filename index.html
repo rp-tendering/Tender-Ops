@@ -699,6 +699,8 @@ body:has(.overlay) .toast{visibility:hidden}
 /* ---- tenders in motion ---- */
 .ct{container-type:inline-size}
 .tag.sb.wait{background:color-mix(in srgb,var(--warn) 30%,transparent)}
+.tag.oosw{background:color-mix(in srgb,var(--muted) 20%,transparent);color:var(--ink);border:1px solid var(--muted)} .prow.oosw i{background:var(--muted)}
+@media (max-width:480px){.tag.oosw{white-space:normal;text-align:center;line-height:1.1;max-width:74px}}
 @media (prefers-reduced-motion: no-preference){
   body:not(.noanim) .tok.mv .wave{animation:tk-wave 1.4s linear infinite}
   body:not(.noanim) .tok.mv .hullg{transform-box:fill-box;transform-origin:50% 80%;animation:tk-bob 2.4s ease-in-out infinite}
@@ -1297,7 +1299,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 82;
+const APP_VERSION = 83;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1522,6 +1524,8 @@ const canCarry = u => inService(u) && !isEm(u);
 /* long-term: an open issue marked Out of service keeps the tender off the board until it is back in service; no red badge */
 const isOOS = i => i.status === "open" && !!i.oos;
 const oosOf = name => (S.data.issues || []).find(i => isOOS(i) && i.unitName === name) || null;
+/* lowered while Out of service and off the pontoons: shown as Out of service, not as Stand-by (the logged position does not change) */
+const oosWaiting = u => u.active && u.kind === "tender" && u.loc === "ship" && u.berth === "SB" && !!oosOf(u.name);
 const STATUS = {tech:"Technical issue", pvi:"PVI/PDI incident", emergency:"EMERGENCY"};
 const freeBerths = st => ["FWD","MID"].filter(b => st.pont[b] && !st.occ[b]);
 
@@ -1726,11 +1730,12 @@ function statusHTML(day, st, est, lastSync){
   const prow = b => { const open = st.pont[b], o = st.occ[b];
     const state = !open ? `<em class="closed">Closed</em>` : o ? `<b>${nameHTML(o.name)}</b>` : `<em class="free">Free</em>`;
     return `<div class="prow ${!open ? "closed" : o ? "occ" : "free"}"><i></i><span class="pn">${berthName(b)}</span>${state}</div>`; };
-  const sb = st.list.filter(u => u.active && u.loc === "ship" && u.berth === "SB");
+  const waiting = st.list.filter(u => u.active && u.loc === "ship" && u.berth === "SB"), sb = waiting.filter(u => !oosWaiting(u)), oosW = waiting.filter(oosWaiting);
   const pont = `<div class="sec pont"><div class="sh"><span>Pontoons</span><span class="side ${st.pont.side}">${st.pont.side === "PORT" ? "Port side" : "Starboard side"}</span>
       ${isAdmin() ? `<button class="btn small" data-act="pontoons">Change</button>` : ""}</div>
     ${prow("FWD")}${prow("MID")}
-    ${sb.length ? `<div class="prow sb"><i></i><span class="pn">Stand-by</span><b>${sb.map(u => nameHTML(u.name)).join(", ")}</b></div>` : ""}</div>`;
+    ${sb.length ? `<div class="prow sb"><i></i><span class="pn">Stand-by</span><b>${sb.map(u => nameHTML(u.name)).join(", ")}</b></div>` : ""}
+    ${oosW.length ? `<div class="prow sb oosw"><i></i><span class="pn">Out of service</span><b>${oosW.map(u => nameHTML(u.name)).join(", ")}</b></div>` : ""}</div>`;
 
   const cycleTxt = est.cycleSrc === "today" ? `average of the last ${est.cycleN} cycles today`
     : est.cycleSrc === "estimate" ? `estimated from the run time set for the day (2 × ${day.estRun} min + 10 min at the piers) until today’s first cycles are logged`
@@ -2580,7 +2585,7 @@ function rowHTML(u){
       <span class="bn${u.kind === "shore" && u.name.length > 4 ? " long" : ""}"><span class="nm">${nameHTML(u.name)}</span></span>
       ${u.kind === "shore" ? `<span class="drv shd">Shore<wbr>tender</span>` : `<span class="drv"><span class="dl">Driver </span><b>${esc(u.driver || "—")}</b></span>`}
       ${u.flag ? `<span class="flagl f-${u.flag.status}">${u.flag.status === "emergency" ? `<span><span class="sq">■ </span>EMERGENCY</span>` : u.flag.status === "pvi" ? `<span><span class="sq">■ </span>PVI/PDI</span>` : `<span><span class="sq">■ </span>Technical issue</span>`}${u.flag.text ? `<em>${esc(u.flag.text)}</em>` : ""}</span>` : ""}
-      ${openIs || u.note || (oos && u.active) ? `<span class="marks">${oos && u.active ? `<span class="oos">⛔ out of service</span>` : ""}${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt">✎ note</span>` : ""}</span>` : ""}</button>`;
+      ${openIs || u.note || (oos && u.active && !oosWaiting(u)) ? `<span class="marks">${oos && u.active && !oosWaiting(u) ? `<span class="oos">⛔ out of service</span>` : ""}${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt">✎ note</span>` : ""}</span>` : ""}</button>`;
   if (!u.active){
     if (oos) return `<div class="grow off oosrow${isEm(u) ? " fl-emergency" : ""}">${emRow(u)}${cb}<div class="offc">${boatSVG(false, "muted", u.num)}<div><b>Out of service</b></div></div><div class="ca"></div></div>`;
     return `<div class="grow off${isEm(u) ? " fl-emergency" : ""}">${emRow(u)}${cb}<div class="offc"${isAdmin() ? ` role="button" tabindex="0" data-act="${S.edit ? "fixcell" : "unit"}" data-col="ship" data-u="${u.id}" title="Tap to lower"` : ""}>${boatSVG(false, "muted" + (u.kind === "shore" ? " shore" : ""), u.num)}<div><b>Not in service</b><div>${u.hoisted ? "Hoisted " + fmtT(u.hoisted) : u.kind === "tender" ? "Stowed" : "Released"}</div></div></div>
@@ -2593,7 +2598,7 @@ function rowHTML(u){
   const canPlan = (u.loc === "transit" && u.dir === "ship") || (u.loc === "ship" && u.berth === "SB");
   const next = canPlan && u.plan ? `<span class="nextb">${u.loc === "transit" ? "" : "→ "}<b><span class="ln">${berthName(u.plan)}</span><span class="sn">${berthShort(u.plan)}</span></b></span>` : "";
   const etaTxt = eta ? `<span class="eta${now - eta > 3 * 60000 ? " late" : ""}">ETA<span class="lng"> ${u.dir === "shore" ? "shore" : "ship"}</span> <b class="mono">${fmtT(eta)}</b><span class="lng"> · ${etaRel(eta, now)}</span></span>` : "";
-  const tag = u.loc === "ship" ? (u.berth === "FALLS" ? `<span class="tag falls">To the falls</span>` : u.berth === "SB" ? `<span class="tag sb${u.pax > 0 ? " wait" : ""}">Stand-by${u.pax > 0 ? " · " + u.pax : ""}</span>` : `<span class="tag berth"><span class="ln">${berthName(u.berth)}</span><span class="sn">${berthShort(u.berth)}</span></span>`)
+  const tag = u.loc === "ship" ? (u.berth === "FALLS" ? `<span class="tag falls">To the falls</span>` : oosWaiting(u) ? `<span class="tag oosw">Out of service${u.pax > 0 ? " · " + u.pax : ""}</span>` : u.berth === "SB" ? `<span class="tag sb${u.pax > 0 ? " wait" : ""}">Stand-by${u.pax > 0 ? " · " + u.pax : ""}</span>` : `<span class="tag berth"><span class="ln">${berthName(u.berth)}</span><span class="sn">${berthShort(u.berth)}</span></span>`)
     : u.loc === "transit" ? `<span class="tag dir">${u.dir === "shore" ? "→ to shore" : "← to ship"}</span>` : "";
   const pauseTag = u.paused ? `<span class="tag paused">Paused · ${fmtT(u.pauseSince)}</span>` : "";
   const tbdTag = u.paxTbd ? `<span class="tag tbd">Pax ?</span>` : "";
@@ -3200,7 +3205,7 @@ function unitModal(u){
     submit = "Out of water"; title = `${u.full} · To the falls`;
   } else if (u.loc === "ship" && u.berth === "SB"){
     const fb = freeBerths(ST);
-    top = `<div class="ua-title">Stand-by at the ship${u.pax ? ` · ${u.pax} pax waiting` : ""}</div><div class="ua-row">${fb.length ? fb.map(b => `<button type="button" class="btn sea big" data-m="berth" data-b="${b}">→ ${berthName(b)}</button>`).join("") : `<span class="hint">Both pontoons are occupied</span>`}</div>
+    top = `<div class="ua-title">${oosWaiting(u) ? "Out of service · in the water at the ship" : "Stand-by at the ship"}${u.pax ? ` · ${u.pax} pax waiting` : ""}</div><div class="ua-row">${fb.length ? fb.map(b => `<button type="button" class="btn sea big" data-m="berth" data-b="${b}">→ ${berthName(b)}</button>`).join("") : `<span class="hint">Both pontoons are occupied</span>`}</div>
       <div class="ua-row">${B("depart-shore", "Depart → Shore from stand-by", "ghost")}${u.pax === 0 && u.kind === "tender" ? B("falls", "To the falls (hoist)", "ghost") : ""}</div>`;
   } else if (u.loc === "ship"){
     F = departForm(u, "shore"); submit = "Depart → Shore"; title = `${u.full} · Depart → Shore`; top = lastOffLine(u);
@@ -3456,7 +3461,7 @@ function closeDayModal(){
 function sheetModal(u){
   sheetUnit = u.id;
   const canHoist = u.active && u.pax === 0 && (u.loc === "ship" || (u.kind === "shore" && u.loc === "shore"));
-  const status = !u.active ? "Not in service" : u.loc === "ship" ? berthName(u.berth) : u.loc === "transit" ? (u.dir === "shore" ? "→ Shore" : "← Ship") : "Shore";
+  const status = !u.active ? "Not in service" : oosWaiting(u) ? "Out of service · at the ship" : u.loc === "ship" ? berthName(u.berth) : u.loc === "transit" ? (u.dir === "shore" ? "→ Shore" : "← Ship") : "Shore";
   modal({title:`${u.full}`, submit:null,
     body: `<div class="kv"><div><span>Status</span><b>${status}</b></div><div><span>Pax</span><b>${u.pax} / ${u.cap ?? "—"}</b></div><div><span>Driver</span><b>${esc(u.driver || "—")}</b></div>
         <div><span>${u.kind === "tender" ? "Lowered" : "On service"}</span><b class="mono">${fmtT(u.kind === "tender" ? u.lowered : u.since)}</b></div><div><span>Trips out / back</span><b>${u.tripsOut} / ${u.tripsBack}</b></div><div><span>Max load</span><b>${u.cap ?? "—"}</b></div></div>
@@ -3655,7 +3660,7 @@ function infoBody(u, withFix){
   const toShip = u.loc === "transit" && u.dir === "ship", toShore = u.loc === "transit" && u.dir === "shore";
   const eta = toShip ? etaShip(ST, u) : toShore ? etaShore(ST, u) : null;
   const st = !u.active ? "off" : u.loc === "transit" ? "transit" : u.loc === "shore" ? "shore" : u.berth === "SB" ? "sb" : u.berth === "FALLS" ? "sb" : "ship";
-  const state = !u.active ? "Not in service" : u.berth === "FALLS" ? "To the falls · hoisting" : {transit: toShip ? "Returning to the ship" : "Heading ashore", shore:"Alongside ashore", sb:"Stand-by at the ship", ship:"Alongside " + (u.berth ? berthName(u.berth) : "the ship")}[st];
+  const state = !u.active ? "Not in service" : u.berth === "FALLS" ? "To the falls · hoisting" : {transit: toShip ? "Returning to the ship" : "Heading ashore", shore:"Alongside ashore", sb: oosWaiting(u) ? "Out of service · at the ship" : "Stand-by at the ship", ship:"Alongside " + (u.berth ? berthName(u.berth) : "the ship")}[st];
   let leg = "";
   if (eta){
     const pct = Math.round(Math.min(1, Math.max(0, (now - u.since) / Math.max(1, eta - u.since))) * 100), late = now - eta > 3 * 60000;
@@ -3664,7 +3669,7 @@ function infoBody(u, withFix){
       <div class="ti-bar"><i style="width:${pct}%"></i><span class="ti-b" style="left:${pct}%">${boatSVG(false, u.kind === "shore" ? "shore" : "", "")}</span></div>
       <div class="ti-pt r${late ? " late" : ""}"><span>${toShip ? "Due at ship" : "Due ashore"}</span><b class="mono">${fmtT(eta)}</b><small>${etaRel(eta, now)}</small></div></div>`;
   } else if (u.active && u.since){
-    leg = `<div class="ti-one"><span>${u.berth === "FALLS" ? "Left the pontoon at" : st === "sb" ? "On stand-by from" : "Arrived at"}</span><b class="mono">${fmtT(u.since)}</b></div>${lastOffTxt(u) ? `<div class="ua-last">Brought <b>${u.lastOff.n}</b> pax${u.loc === "shore" ? " ashore" : " back on board"}</div>` : ""}`;
+    leg = `<div class="ti-one"><span>${u.berth === "FALLS" ? "Left the pontoon at" : st === "sb" ? (oosWaiting(u) ? "At the ship from" : "On stand-by from") : "Arrived at"}</span><b class="mono">${fmtT(u.since)}</b></div>${lastOffTxt(u) ? `<div class="ua-last">Brought <b>${u.lastOff.n}</b> pax${u.loc === "shore" ? " ashore" : " back on board"}</div>` : ""}`;
   } else if (!u.active && u.hoisted){
     leg = `<div class="ti-one"><span>Out of the water at</span><b class="mono">${fmtT(u.hoisted)}</b></div>`;
   }
