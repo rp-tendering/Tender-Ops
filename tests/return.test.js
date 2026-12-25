@@ -27,7 +27,7 @@ function run(hm, boats, ashore, o = {}){
   const st = A.compute(day, ev.sort((a, b) => a.t - b.t)), est = A.estimate(day, st, now, []);
   if (!est.inRecovery) return null;
   const p = A.returnPlan(day, st, est, now), x = A.returnText(day, p), plain = h => h.replace(/<[^>]+>/g, "").replace(/\u00a0/g, " ");
-  return {p, cls: x.cls, head: plain(x.head), hint: plain(x.hint)};
+  return {p, st, est, cap: A.capacity(day, st, now, est), cls: x.cls, head: plain(x.head), hint: plain(x.hint)};
 }
 const five = () => [11, 14, 15, 16, 17].map(n => own(n));
 
@@ -114,4 +114,24 @@ test("emergency: details added later keep its first time; Off ship and On tender
   assert.equal(a.onTenders, before.onTenders); assert.equal(a.ashore, before.ashore); assert.equal(a.aboard, before.aboard);
   const b = A.compute(day, [...ev, S1("s1", 5, "emergency", ""), S1("s2", 9, "ok", ""), S1("s3", 12, "emergency", "")]);
   assert.equal(b.units.T11.flag.id, "s3", "a new emergency after Normal is a new one");
+});
+
+test("a tender lowered while Out of service is not counted, until Back in service", () => {
+  const T17 = [{status: "open", oos: true, unitName: "T17"}], four = five().slice(0, 4);
+  const all = run("16:30", five(), 500), test17 = run("16:30", five(), 500, {issues: T17}), none = run("16:30", four, 500);
+  assert.equal(all.cap.n, 5); assert.equal(all.p.own, 5);
+  assert.equal(test17.cap.n, 4); assert.equal(Math.round(test17.cap.lift), Math.round(all.cap.lift * 4 / 5));
+  assert.equal(test17.est.activeCount, 4); assert.equal(test17.p.own, 4); assert.equal(test17.p.done, none.p.done);
+  assert.ok(!test17.p.ready.some(u => u.id === "T17"));
+  const back = run("16:30", five(), 500, {issues: [{status: "resolved", oos: true, unitName: "T17"}]});
+  assert.equal(back.cap.n, 5); assert.equal(back.head, all.head); assert.equal(back.hint, all.hint);
+});
+
+test("guests on a tender marked Out of service stay in every count", () => {
+  const T17 = [{status: "open", oos: true, unitName: "T17"}];
+  for (const where of ["in", "out"]){
+    const boats = [own(11), own(14), own(15), own(17, where, 100)], a = run("16:30", boats, 300), b = run("16:30", boats, 300, {issues: T17});
+    for (const k of ["ashore", "onTenders", "aboard", "paxOut", "paxBack", "tripsOut"]) assert.equal(b.st[k], a.st[k], k);
+    assert.equal(b.p.people, a.p.people); assert.equal(b.p.onBoats, a.p.onBoats); assert.equal(b.p.own, 3);
+  }
 });
