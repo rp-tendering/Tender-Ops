@@ -1297,7 +1297,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 80;
+const APP_VERSION = 81;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1514,7 +1514,8 @@ function compute(day, events){
   return {units, list, ashore, onTenders, aboard: total - ashore - onTenders, total, pont, occ, cycles, cycleAvg, cycleN, recovery, lastDep, openTender, toursBack, opStart, acks, legs, trips, changes, log, drivers:[...drivers],
     tripsOut:s("tripsOut"), tripsBack:s("tripsBack"), paxOut:s("paxOut"), paxBack:s("paxBack"), firstLowered, lastHoisted};
 }
-const inService = u => u.active && u.berth !== "FALLS" && !u.paused;
+/* a tender still marked Out of service can be lowered (e.g. for a test), but it is never counted as available */
+const inService = u => u.active && u.berth !== "FALLS" && !u.paused && !(u.kind === "tender" && oosOf(u.name));
 const isEm = u => !!(u.flag && u.flag.status === "emergency");
 /* boats the return advice can plan trips for: never one in emergency */
 const canCarry = u => inService(u) && !isEm(u);
