@@ -157,3 +157,22 @@ test("Day report, capacity by hour: no tender while it is Out of service", () =>
   assert.equal(rep([oos({oos: false})]).by[9].boats, 2);
   assert.equal(rep([oos(), oos({id: "i2", oosSince: at("09:00"), status: "resolved", resolvedAt: at("10:00")})]).by[10].boats, 1, "two issues");
 });
+
+test("pontoon figures leave out a tender while it is Out of service", () => {
+  const day = {id: "p", date: DATE, total: 4000, tz: 0, status: "closed", estRun: 20};
+  const make = with17 => { const ev = []; let c = 0;
+    const E = (hm, unit, type, e) => ev.push(Object.assign({id: "p" + (++c), c, t: at(hm), unit, type}, e));
+    E("08:00", "T11", "activate", {cap: 170, berth: "FWD"});
+    E("08:10", "T11", "depart", {dir: "shore", pax: 100}); E("08:30", "T11", "arrive", {at: "shore"}); E("08:40", "T11", "depart", {dir: "ship", pax: 0}); E("09:00", "T11", "arrive", {at: "ship", berth: "SB"}); E("09:06", "T11", "berth", {berth: "FWD"});
+    E("09:20", "T11", "depart", {dir: "shore", pax: 50}); E("09:40", "T11", "arrive", {at: "shore"}); E("09:50", "T11", "depart", {dir: "ship", pax: 0}); E("10:10", "T11", "arrive", {at: "ship", berth: "FWD"}); E("10:20", "T11", "depart", {dir: "shore", pax: 10});
+    if (with17){ E("08:05", "T17", "activate", {cap: 170, berth: "SB"}); E("08:15", "T17", "berth", {berth: "MID"}); E("08:50", "T17", "depart", {dir: "shore", pax: 0}); E("09:10", "T17", "arrive", {at: "shore"}); E("09:15", "T17", "depart", {dir: "ship", pax: 0}); E("09:30", "T17", "arrive", {at: "ship", berth: "SB"}); E("09:50", "T17", "berth", {berth: "FWD"}); E("10:00", "T17", "falls", {}); E("10:30", "T17", "depart", {dir: "shore", pax: 0}); }
+    return ev.sort((a, b) => a.t - b.t || a.c - b.c); };
+  const ops = (with17, issues) => { A.S.data.issues = issues; const O = A.dayOps(A.reportOf(day, make(with17))); A.S.data.issues = []; return JSON.parse(JSON.stringify({pon: O.pon, noBoat: O.noBoat, waits: O.waits, q: O.quality.entries})); };
+  const oos = o => Object.assign({id: "i", unitName: "T17", oos: true, status: "open", t: at("06:00") - 5 * 864e5}, o);
+  const none = ops(false, []), counted = ops(true, []), out = ops(true, [oos()]);
+  assert.ok(counted.pon.some(P => P.k === "MID")); assert.equal(counted.waits.length, 2);
+  for (const k of ["pon", "noBoat", "waits"]) assert.deepEqual(out[k], none[k], k);
+  assert.ok(out.q > none.q, "entries are still logged");
+  const back = ops(true, [oos({status: "resolved", resolvedAt: at("08:30")})]), mid = back.pon.find(P => P.k === "MID");
+  assert.equal(mid.n, 1); assert.equal(mid.stay, 20, "only the time after Back in service");
+});
