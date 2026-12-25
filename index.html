@@ -356,7 +356,7 @@ tr.k-last td{background:color-mix(in srgb,var(--accent) 16%,transparent);font-we
 .drv{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .drv b{color:var(--ink);font-weight:600}
 .marks{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:600}
-.marks .iss{color:var(--crit)} .marks .nt{color:var(--sea)} .marks .oos{color:var(--muted)}
+.marks .iss{color:var(--crit)} .marks .nt{color:var(--sea);min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden} .marks .oos{color:var(--muted)}
 .grow.oosrow{opacity:.72} .grow.oosrow .offc b{color:var(--muted)}
 .status.oos,.tc-oos,.oosl{background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted)}
 .oosl{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:5px}
@@ -584,7 +584,7 @@ tr.k-lower td,tr.k-hoist td{background:color-mix(in srgb,var(--accent) 8%,transp
   .bn .side{font-size:9.5px;padding:1px 4px}
   .drv{font-size:11px;max-width:100%}
   .drv .dl{display:none}
-  .marks{justify-content:center;font-size:11px}
+  .marks{justify-content:center;font-size:11px} .marks .nt{-webkit-line-clamp:3}
   .cs,.ct,.ch{min-height:86px;padding:6px 3px}
   .tok .boat{width:76px}
   .tok .vis{flex-direction:column;gap:2px}
@@ -1299,7 +1299,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 85;
+const APP_VERSION = 86;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2585,7 +2585,7 @@ function rowHTML(u){
       <span class="bn${u.kind === "shore" && u.name.length > 4 ? " long" : ""}"><span class="nm">${nameHTML(u.name)}</span></span>
       ${u.kind === "shore" ? `<span class="drv shd">Shore<wbr>tender</span>` : `<span class="drv"><span class="dl">Driver </span><b>${esc(u.driver || "—")}</b></span>`}
       ${u.flag ? `<span class="flagl f-${u.flag.status}">${u.flag.status === "emergency" ? `<span><span class="sq">■ </span>EMERGENCY</span>` : u.flag.status === "pvi" ? `<span><span class="sq">■ </span>PVI/PDI</span>` : `<span><span class="sq">■ </span>Technical issue</span>`}${u.flag.text ? `<em>${esc(u.flag.text)}</em>` : ""}</span>` : ""}
-      ${openIs || u.note || (oos && u.active) ? `<span class="marks">${oos && u.active ? `<span class="oos">⛔ out of service</span>` : ""}${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt">✎ note</span>` : ""}</span>` : ""}</button>`;
+      ${openIs || u.note || (oos && u.active && !oosWaiting(u)) ? `<span class="marks">${oos && u.active && !oosWaiting(u) ? `<span class="oos">⛔ out of service</span>` : ""}${openIs ? `<span class="iss">⚠ ${openIs} issue${openIs > 1 ? "s" : ""}</span>` : ""}${u.note ? `<span class="nt" title="${esc(u.note)}">✎ ${esc(u.note)}</span>` : ""}</span>` : ""}</button>`;
   if (!u.active){
     if (oos) return `<div class="grow off oosrow${isEm(u) ? " fl-emergency" : ""}">${emRow(u)}${cb}<div class="offc">${boatSVG(false, "muted", u.num)}<div><b>Out of service</b></div></div><div class="ca"></div></div>`;
     return `<div class="grow off${isEm(u) ? " fl-emergency" : ""}">${emRow(u)}${cb}<div class="offc"${isAdmin() ? ` role="button" tabindex="0" data-act="${S.edit ? "fixcell" : "unit"}" data-col="ship" data-u="${u.id}" title="Tap to lower"` : ""}>${boatSVG(false, "muted" + (u.kind === "shore" ? " shore" : ""), u.num)}<div><b>Not in service</b><div>${u.hoisted ? "Hoisted " + fmtT(u.hoisted) : u.kind === "tender" ? "Stowed" : "Released"}</div></div></div>
@@ -2598,7 +2598,7 @@ function rowHTML(u){
   const canPlan = (u.loc === "transit" && u.dir === "ship") || (u.loc === "ship" && u.berth === "SB");
   const next = canPlan && u.plan ? `<span class="nextb">${u.loc === "transit" ? "" : "→ "}<b><span class="ln">${berthName(u.plan)}</span><span class="sn">${berthShort(u.plan)}</span></b></span>` : "";
   const etaTxt = eta ? `<span class="eta${now - eta > 3 * 60000 ? " late" : ""}">ETA<span class="lng"> ${u.dir === "shore" ? "shore" : "ship"}</span> <b class="mono">${fmtT(eta)}</b><span class="lng"> · ${etaRel(eta, now)}</span></span>` : "";
-  const tag = u.loc === "ship" ? (u.berth === "FALLS" ? `<span class="tag falls">To the falls</span>` : oosWaiting(u) ? `<span class="tag oosw">Out of service${u.pax > 0 ? " · " + u.pax : ""}</span>` : u.berth === "SB" ? `<span class="tag sb${u.pax > 0 ? " wait" : ""}">Stand-by${u.pax > 0 ? " · " + u.pax : ""}</span>` : `<span class="tag berth"><span class="ln">${berthName(u.berth)}</span><span class="sn">${berthShort(u.berth)}</span></span>`)
+  const tag = u.loc === "ship" ? (u.berth === "FALLS" ? `<span class="tag falls">To the falls</span>` : oosWaiting(u) ? `<span class="tag oosw">⛔ Out of service${u.pax > 0 ? " · " + u.pax : ""}</span>` : u.berth === "SB" ? `<span class="tag sb${u.pax > 0 ? " wait" : ""}">Stand-by${u.pax > 0 ? " · " + u.pax : ""}</span>` : `<span class="tag berth"><span class="ln">${berthName(u.berth)}</span><span class="sn">${berthShort(u.berth)}</span></span>`)
     : u.loc === "transit" ? `<span class="tag dir">${u.dir === "shore" ? "→ to shore" : "← to ship"}</span>` : "";
   const pauseTag = u.paused ? `<span class="tag paused">Paused · ${fmtT(u.pauseSince)}</span>` : "";
   const tbdTag = u.paxTbd ? `<span class="tag tbd">Pax ?</span>` : "";
@@ -3559,7 +3559,7 @@ function legendModal(){
       <div><span class="tag sb">Stand-by</span><p><b>Waiting off the ship</b>: just lowered, or arrived while the open pontoons were busy. Pax stay on the tender until it goes alongside.</p></div>
       <div><span class="mono lgtime">11:30 · 3′</span><p>Time it entered its current state, and minutes since.</p></div>
       <div><span class="offtag">Not in service</span><p>Stowed: not lowered today, or hoisted.</p></div>
-      <div><span class="lgmarks"><span class="iss">⚠ 1 issue</span> <span class="nt">✎ note</span></span><p>Open defect or a note on that tender. Tap the tender’s name to read it.</p></div>
+      <div><span class="lgmarks"><span class="iss">⚠ 1 issue</span> <span class="nt">✎ Refuel at 15:30</span></span><p>Open defect or a note on that tender. Tap the tender’s name to read all of it.</p></div>
       <div><span class="flagl f-tech">■ Technical issue</span><p>The tender has a defect but stays in service. Amber row, visible to all.</p></div>
       <div><span class="flagl f-pvi">■ PVI/PDI</span><p>Incident on board. The tender stays on the board with its pax until Deck hoists it or clears the status.</p></div>
       <div><span class="flagl f-emergency">■ EMERGENCY</span><p>Red row, a red bar on every page and a pop-up for every department. The return advice does not count this boat; its pax still count.</p></div>
