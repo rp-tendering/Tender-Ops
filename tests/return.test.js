@@ -65,7 +65,8 @@ test("return box: only an empty tender at the ship is named, and 2 boats always 
 
 test("return box: late with tenders on board → lower; out of service ones do not count", () => {
   const three = [own(11), own(14), own(15)], r = run("16:55", three, 720);
-  assert.equal(r.head, "Lower 2 more tenders"); assert.match(r.hint, /instead of/);
+  assert.match(r.head, /^Keep all 3 tenders · all back about/); assert.match(r.hint, /after All aboard 18:15 · .+ · Lower 2 more to finish about \d\d:\d\d$/);
+  const none = run("16:55", [], 720); assert.match(none.head, /^Lower \d more tenders?$/); assert.match(none.hint, /^All back about \d\d:\d\d · /);
   const oos = [{status: "open", oos: true, unitName: "T16"}, {status: "open", oos: true, unitName: "T17"}, {status: "open", oos: true, unitName: "Tender 16"}, {status: "open", oos: true, unitName: "Tender 17"}];
   assert.equal(run("16:55", three, 720, {issues: oos}).p.lower, 0);
 });
@@ -81,7 +82,7 @@ test("return box: late, the number to keep stays while one is hoisted and with o
   const T17 = [{status: "open", oos: true, unitName: "T17"}, {status: "open", oos: true, unitName: "Tender 17"}];
   const r = run("17:00", five(), 1150, {issues: T17}), f = run("17:00", five(), 1150, {issues: T17, falls: "T16"});
   assert.match(r.head, /^Keep all 4 tenders · all back about/); assert.match(f.head, /^Keep all 3 tenders · all back about/);
-  assert.match(run("16:55", [own(11), own(14), own(15)], 720).hint, /^All back about .+ instead of .+ · keep all 3 tenders · /, "also when it asks for more");
+  assert.match(run("16:55", [own(11), own(14), own(15)], 720).head, /^Keep all 3 tenders · all back about/, "also when it asks for more");
   const mixed = run("17:00", [...five().slice(0, 4), own(17), shore("Reef", 60)], 1300);
   assert.match(mixed.head, /^Keep all 6 boats · all back about/); assert.match(mixed.hint, /5 tenders \+ 1 shoretender/);
   assert.match(run("17:00", five(), 1150, {day: {allAboard: "", lastTender: ""}}).head, /^Keep all 5 tenders · all back about/, "no All aboard set");

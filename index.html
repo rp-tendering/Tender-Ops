@@ -1796,12 +1796,12 @@ function returnText(day, p){
   const n = p.boats, what = !p.shore ? "tenders" : !p.own ? "shoretenders" : "boats", split = p.own && p.shore ? `${nOwn(p.own)} + ${nSh}` : "";
   const keepAll = n === 1 ? `Keep the ${p.own ? "tender" : "shoretender"} in service` : n === 2 && what !== "boats" ? `Keep both ${what}` : `Keep all <b>${n}</b> ${what}`;
   const back = nbsp(`all back about <b>${at(p.done)}</b>`);
-  if (p.lower) return {cls: "warn", head: `Lower <b>${p.lower}</b> more tender${p.lower > 1 ? "s" : ""}`,
-    hint: H(`All back about ${at(p.doneWith)}${p.done != null ? ` instead of ${at(p.done)}` : ""}`, n ? nbsp(keepAll.replace("Keep", "keep")) : "", paused, bring, AA)};
+  const nLow = `Lower <b>${p.lower}</b> more`;
+  if (p.lower && p.done == null) return {cls: "warn", head: `${nLow} tender${p.lower > 1 ? "s" : ""}`, hint: H(`All back about ${at(p.doneWith)}`, paused, bring, AA)};
   if (p.done == null) return {cls: "crit", head: "No boats in service", hint: H(bring, paused)};
   if (aaMs == null) return {cls: "", head: `${keepAll} · ${back}`, hint: H(split, bring, "set All aboard to see if you are on time")};
   if (p.late){ const over = Math.max(5, Math.round((near5(p.done) - aaMs) / 60000)), dep = p.dep != null && p.done > p.dep;
-    return {cls: dep ? "crit" : "warn", head: `${keepAll} · ${back}`, hint: H(dep ? `<b>After Departure ${esc(day.departure)}</b>` : "", `${durH(over)} after ${AA}`, split, bring, paused)}; }
+    return {cls: dep ? "crit" : "warn", head: `${keepAll} · ${back}`, hint: H(dep ? `<b>After Departure ${esc(day.departure)}</b>` : "", `${durH(over)} after ${AA}`, split, bring, paused, p.lower ? nbsp(`${nLow} to finish about ${at(p.doneWith)}`) : "")}; }
   const when = `all back about ${at(p.done)} if guests are on time`;
   if (p.tight) return {cls: "warn", head: p.boats === 1 ? "Keep the last boat in service" : `Keep all <b>${p.boats}</b> boats`, hint: H("Tight", bring, when, AA)};
   if (p.ready.length) return {cls: "ok", head: `<b>${andList(p.ready.map(u => nbsp(esc(u.full))))}</b> can be recovered`, hint: H(`Keep ${nOwn(p.own - p.ready.length)}${p.shore ? ` + ${nSh}` : ""}`, bring, when)};
