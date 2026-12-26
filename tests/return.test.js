@@ -188,3 +188,37 @@ test("pontoon figures leave out a tender while it is Out of service", () => {
   const back = ops(true, [oos({status: "resolved", resolvedAt: at("08:30")})]), mid = back.pon.find(P => P.k === "MID");
   assert.equal(mid.n, 1); assert.equal(mid.stay, 20, "only the time after Back in service");
 });
+
+/* ---------- last tender out of the water ---------- */
+test("offload time: only full tender in and empty tender out, last hour first; the hoist from the falls", () => {
+  const day = {id: "o", date: DATE, total: 4000, tz: 0}, ev = []; let c = 0;
+  const E = (hm, unit, type, e) => ev.push(Object.assign({id: "o" + (++c), c, t: at(hm), unit, type}, e));
+  const visit = (unit, a, b, pout) => { E(a, unit, "arrive", {at: "ship", berth: "FWD"}); E(b, unit, "depart", {dir: "shore", pax: pout}); };
+  for (const u of ["T11", "T14"]) E("08:00", u, "activate", {cap: 170, berth: "SB"});
+  E("08:01", "T11", "depart", {dir: "ship", pax: 150}); visit("T11", "09:00", "09:14", 2);          // clean, 14
+  E("10:00", "T11", "depart", {dir: "ship", pax: 150}); visit("T11", "10:20", "10:45", 120);        // loaded again: no
+  E("11:00", "T11", "depart", {dir: "ship", pax: 20}); visit("T11", "11:20", "11:22", 0);            // not full: no
+  const T = hm => A.turnTimes(A.compute(day, ev.filter(e => e.t <= at(hm)).sort((a, b) => a.t - b.t || a.c - b.c)), at(hm));
+  assert.equal(T("08:30").tender.src, "usual"); assert.equal(T("08:30").tender.min, 11); assert.equal(T("08:30").hoist.min, 5);
+  assert.equal(T("12:00").tender.min, 14); assert.equal(T("12:00").tender.src, "today");
+  E("13:00", "T14", "depart", {dir: "ship", pax: 160}); E("13:20", "T14", "arrive", {at: "ship", berth: "SB"}); E("13:30", "T14", "berth", {berth: "MID"}); E("13:39", "T14", "falls", {}); E("13:46", "T14", "deactivate", {});
+  assert.equal(T("13:50").tender.min, 9, "waiting in stand-by is not offload"); assert.equal(T("13:50").tender.src, "in the last hour"); assert.equal(T("13:50").hoist.min, 7);
+});
+
+test("last tender out: last arrival + offload + hoist, never before Last tender is back", () => {
+  const r = run("17:00", five(), 1150), M5 = 5 * M;
+  assert.ok(r.p.out.t >= r.p.done + 11 * M + M5);
+  const early = run("16:30", five(), 300);
+  assert.ok(early.p.out.t >= at("17:45") + 20 * M + 16 * M, "Last tender 17:45, run, offload, hoist");
+  assert.ok(early.p.out.t <= at("17:45") + 20 * M + 40 * M);
+  assert.equal(run("16:30", [shore("Reef", 300)], 100).p.out, null, "no tender of ours in the water");
+  const back = run("17:50", [own(11), own(14)], 0);
+  assert.equal(back.p.out.t, at("17:50") + 10 * M, "nobody ashore: two hoists");
+});
+
+test("last tender out: against Departure", () => {
+  const day = {date: DATE, departure: "19:00", tz: 0}, line = hm => A.outLine(day, {t: at(hm)}).replace(/<[^>]+>/g, "").replace(/\u00a0/g, " ");
+  assert.equal(line("18:41"), "Last tender out of the water about 18:45");
+  assert.equal(line("19:12"), "Last tender out of the water about 19:15 · 15 min after Departure 19:00");
+  assert.equal(A.outLine(day, null), "");
+});
