@@ -19,7 +19,7 @@ const NAMES = [
   "freeBerths", "dayTimes", "DAY_MS", "T_AHEAD", "minOf", "MOVES", "movesOf", "daySpan", "placeTime", "placeEdit", "placeMissing", "isOOS", "oosOf", "legAvg", "estRun", "recoverList", "returnWindow", "outRush", "RETURN_MARGIN", "returnPlan", "near5", "nbsp", "durH", "andList", "returnText", "estimate", "capacity", "legMed", "dayLegs", "summaryOf", "makeSample",
   "reportOf", "repCountCheck", "periodFactsOf", "periodTotals", "dayFlow", "OOS_FROM", "serviceSegs", "cutOos", "dayOps",
   "median", "portKey", "lev", "portMatch", "portIdOf", "portsAll", "portOf", "portDays",
-  "notUsed", "inDayTZ", "visitFigures", "CMP_ROWS", "visitRows", "visitsBefore",
+  "notUsed", "KEY_TYPES", "repKeyEvents", "keyText", "opEndOf", "keyRows", "inDayTZ", "visitFigures", "CMP_ROWS", "visitRows", "visitsBefore",
 ];
 
 function appScript(html){
