@@ -1169,6 +1169,28 @@ td{vertical-align:middle}
   .dayline .dacts{gap:6px 5px}
   .dayline .dacts .btn.small{padding-inline:7px;font-size:12px}
 }
+/* Open Tender or All tours back declared: tighter, so the line still fits on one row */
+@media (min-width:761px){
+  .dayline:has(.otchip){column-gap:5px}
+  .dayline:has(.otchip) .dinfo{gap:3px}
+  .dayline:has(.otchip) .dinfo > span, .dayline:has(.otchip) .dinfo > span.chn{padding:0 6px;gap:3px}
+  .dayline .dinfo > span.otchip{padding:0 2px 0 8px;gap:4px;font-size:12px;letter-spacing:0;text-transform:none}
+  .dayline .dinfo > span.otchip i{display:none}
+  .dayline .dinfo > span.otchip em{padding:1px 5px}
+  .dayline:has(.otchip) .dacts{column-gap:4px}
+  .dayline:has(.otchip) .dacts .btn.small{padding-inline:6px}
+}
+@media (min-width:761px) and (max-width:1500px){
+  .dayline:has(.ackwait) .cdn{display:none}
+  .dayline:has(.otchip + .otchip) h1{font-size:22px}
+  .dayline:has(.otchip + .otchip) :is(.portbtn,.pinbtn){width:28px;min-width:28px}
+  .dayline:has(.otchip + .otchip) .dinfo > span, .dayline:has(.otchip + .otchip) .dinfo > span.chn{padding:0 5px}
+  .dayline .dinfo:has(.otchip + .otchip) > span.otchip{padding:0 2px 0 6px;gap:3px}
+  .dayline:has(.otchip + .otchip) .dacts .btn.small{padding-inline:4px}
+}
+@media (min-width:1180px) and (max-width:1249px){ .dayline:has(.otchip + .otchip) .cdn{display:none} }
+@media (min-width:1180px) and (max-width:1210px){ .dayline:has(.otchip) .cdn{display:none} }
+.dayline:has(.otchip) > .sub{display:none}
 /* wide screens also show the last entry: it stays next to the channels */
 @media (min-width:1421px){
   .dayline .dinfo:has(+ .sub){flex-grow:0}
@@ -1299,7 +1321,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 86;
+const APP_VERSION = 87;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -2557,7 +2579,7 @@ function boardHTML(){
   const PP = portOf(day.port, day.portId);
   const dayline = `<section class="dayline"><h1>${esc(day.port || "Tender day")}</h1><button class="portbtn${PP && PP.notes ? " has" : ""}" data-act="port" title="Port data" aria-label="Port data"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></button>
     <span class="sub">${fmtDate(day.date)}</span>
-    <span class="dinfo"><span>Last tender <b class="mono">${esc(day.lastTender || "—")}${plus1(day, "lastTender")}</b>${lastInfo}</span>${day.allAboard ? `<span>All aboard <b class="mono">${esc(day.allAboard)}${plus1(day, "allAboard")}</b></span>` : ""}${day.departure ? `<span>Departure <b class="mono">${esc(day.departure)}${plus1(day, "departure")}</b></span>` : ""}${day.vhf ? `<span class="chn">VHF&nbsp;<b>${esc(day.vhf)}</b></span>` : ""}${day.uhf ? `<span class="chn">UHF&nbsp;<b>${esc(day.uhf)}</b></span>` : ""}${st.toursBack.on ? `<span class="otchip tbchip" title="All tours back${st.toursBack.by ? " · " + esc(st.toursBack.by) : ""}"><i></i>All tours back <b class="mono">${fmtT(st.toursBack.since)}</b>${ackTag(st, st.toursBack)}${canOpenTender() ? `<button class="otx" data-act="tb-off" aria-label="Cancel All tours back" title="Cancel All tours back">${X_SVG(11)}</button>` : ""}</span>` : ""}${st.openTender.on ? `<span class="otchip" title="Open Tender declared${st.openTender.by ? " by " + esc(st.openTender.by) : ""}"><i></i>Open Tender <b class="mono">${fmtT(st.openTender.since)}</b>${ackTag(st, st.openTender)}${canOpenTender() ? `<button class="otx" data-act="ot-off" aria-label="Cancel Open Tender" title="Cancel Open Tender">${X_SVG(11)}</button>` : ""}</span>` : ""}</span>
+    <span class="dinfo"><span>Last tender <b class="mono">${esc(day.lastTender || "—")}${plus1(day, "lastTender")}</b>${lastInfo ? `<span class="cdn">${lastInfo}</span>` : ""}</span>${day.allAboard ? `<span>All aboard <b class="mono">${esc(day.allAboard)}${plus1(day, "allAboard")}</b></span>` : ""}${day.departure ? `<span>Departure <b class="mono">${esc(day.departure)}${plus1(day, "departure")}</b></span>` : ""}${day.vhf ? `<span class="chn">VHF&nbsp;<b>${esc(day.vhf)}</b></span>` : ""}${day.uhf ? `<span class="chn">UHF&nbsp;<b>${esc(day.uhf)}</b></span>` : ""}${st.toursBack.on ? `<span class="otchip tbchip" title="All tours back${st.toursBack.by ? " · " + esc(st.toursBack.by) : ""}"><i></i>All tours back <b class="mono">${fmtT(st.toursBack.since)}</b>${ackTag(st, st.toursBack)}${canOpenTender() ? `<button class="otx" data-act="tb-off" aria-label="Cancel All tours back" title="Cancel All tours back">${X_SVG(11)}</button>` : ""}</span>` : ""}${st.openTender.on ? `<span class="otchip" title="Open Tender declared${st.openTender.by ? " by " + esc(st.openTender.by) : ""}"><i></i>Open Tender <b class="mono">${fmtT(st.openTender.since)}</b>${ackTag(st, st.openTender)}${canOpenTender() ? `<button class="otx" data-act="ot-off" aria-label="Cancel Open Tender" title="Cancel Open Tender">${X_SVG(11)}</button>` : ""}</span>` : ""}</span>
     ${st.log.length ? `<span class="sub">· Last entry <b class="mono">${fmtT(Math.max(...st.log.map(l => l.e.t)))}</b></span>` : ""}
     <span class="dacts">${isAdmin() ? `<button class="icon-btn pinbtn editbtn${S.edit ? " on" : ""}" data-act="editmode" aria-pressed="${!!S.edit}" title="${S.edit ? "Edit mode on · tap to finish" : "Edit mode: correct a tender's position by tapping it"}" aria-label="Edit mode">${EDIT_SVG}</button>` : ""}<button class="icon-btn pinbtn animbtn${animOn() ? " on" : ""}" data-act="anim" aria-pressed="${animOn()}" title="${animOn() ? "Animations on · tap to switch off" : "Animations off · tap to switch on"}" aria-label="Animations">${WAVE_SVG}</button><button class="icon-btn pinbtn${pinned() ? " on" : ""}" data-act="pin" aria-pressed="${pinned()}" title="${pinned() ? "Pinned at the top · tap to unpin" : "Pin this area at the top while scrolling"}" aria-label="${pinned() ? "Unpin" : "Pin at the top"}">${PIN_SVG}</button>${canOpenTender() && !st.openTender.on ? `<button class="btn small otbtn" data-act="ot-on">Open Tender…</button>` : ""}${canOpenTender() && !st.toursBack.on ? `<button class="btn small otbtn" data-act="tb-on">All tours back…</button>` : ""}${isAdmin() ? `<button class="btn small" data-act="edit-day">Edit day</button><button class="btn small danger" data-act="close-day">Close day…</button>` : ""}</span></section>`;
 
@@ -4737,7 +4759,7 @@ function opsHTML(R){
 
 
 /* Hotel's announcements: Deck (and Admin) get a pop-up; one acknowledgement is enough for everyone */
-const ackTag = (st, a) => a.by !== "HOTEL" || !a.id ? "" : st.acks[a.id] ? `<em class="ackok" title="Acknowledged by ${esc(st.acks[a.id].by)} at ${fmtT(st.acks[a.id].t)}">✓ ${esc(st.acks[a.id].by)} ${fmtT(st.acks[a.id].t)}</em>` : `<em class="ackwait">awaiting Bridge</em>`;
+const ackTag = (st, a) => a.by !== "HOTEL" || !a.id ? "" : st.acks[a.id] ? "" : `<em class="ackwait">awaiting Bridge</em>`;
 S.alertOpen = null;
 /* the Bridge pop-ups (Open Tender, All tours back, sync reminder): same box, centred on every screen, one colour each.
    later = label of the footer button that closes it; null removes that button */
