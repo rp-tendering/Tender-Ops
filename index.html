@@ -1321,7 +1321,7 @@ const CONFIG = {
 };
 
 /* update number: same N as the ?v=N link used on the devices. Shown only to Admin */
-const APP_VERSION = 87;
+const APP_VERSION = 88;
 
 const TENDERS = [11, 14, 15, 16, 17].map(n => ({id:"T"+n, num:n, side: n % 2 ? "STBD" : "PORT"}));
 const DEFAULT_CAP = 170, SHORE_CAP = 100, RETURN_LEAD_H = 3, LOAD_FACTOR = 0.85, DEFAULT_MAX_WAIT = 15;
@@ -1638,7 +1638,7 @@ function returnPlan(day, st, est, now){
   };
   const r = {people, going, emPax, em: st.list.filter(u => u.active && isEm(u)), target, cyc, own: own.length, shore: shore.length, boats: boats.length, spare: 0, ready: [], lower: 0, done: finish(boats),
     onBoats: inbound.reduce((a, u) => a + u.pax, 0), dep: DT.departure ? DT.departure.ms : null, past: est.last != null && now > est.last,
-    paused: st.list.filter(u => u.active && u.paused && !isEm(u)), idle: st.list.filter(u => u.kind === "tender" && !inService(u)).length};
+    paused: st.list.filter(u => u.active && u.paused && !isEm(u))};
   r.late = !!(people && target != null && r.done != null && r.done > target);
   r.tight = !r.late && !!people && target != null && r.done != null && r.done > target - RETURN_MARGIN * M;
   r.few = people > 0 && people < RETURN_FEW && (r.late || r.past);
@@ -1792,18 +1792,21 @@ function returnText(day, p){
   if (!p.people && p.onBoats) return {cls: "ok", head: `Nobody ashore · <b>${num(p.onBoats)}</b> still on tenders`, hint: H(`Last boat alongside about ${at(p.done)}`)};
   if (!p.people) return {cls: "ok", head: "Everyone is back", hint: H(p.own ? `${p.own === 1 ? "The tender" : p.own === 2 ? "Both tenders" : `All ${p.own} tenders`} can be recovered` : p.shore ? "Shoretenders can be released" : "")};
   if (p.few) return {cls: "warn", head: `<b>${p.people}</b> still ${p.emPax ? "to bring back" : "ashore"}`, hint: H("Check CMC", p.done != null ? `next boat back about ${at(p.done)}` : "", AA)};
+  /* how many boats to keep: always said while guests are ashore, late or not */
+  const n = p.boats, what = !p.shore ? "tenders" : !p.own ? "shoretenders" : "boats", split = p.own && p.shore ? `${nOwn(p.own)} + ${nSh}` : "";
+  const keepAll = n === 1 ? `Keep the ${p.own ? "tender" : "shoretender"} in service` : n === 2 && what !== "boats" ? `Keep both ${what}` : `Keep all <b>${n}</b> ${what}`;
+  const back = nbsp(`all back about <b>${at(p.done)}</b>`);
   if (p.lower) return {cls: "warn", head: `Lower <b>${p.lower}</b> more tender${p.lower > 1 ? "s" : ""}`,
-    hint: H(`All back about ${at(p.doneWith)}${p.done != null ? ` instead of ${at(p.done)}` : ""}`, paused, bring, AA)};
+    hint: H(`All back about ${at(p.doneWith)}${p.done != null ? ` instead of ${at(p.done)}` : ""}`, n ? nbsp(keepAll.replace("Keep", "keep")) : "", paused, bring, AA)};
   if (p.done == null) return {cls: "crit", head: "No boats in service", hint: H(bring, paused)};
-  if (aaMs == null) return {cls: "", head: `All back about <b>${at(p.done)}</b>`, hint: H(bring, "set All aboard to see if you are on time")};
+  if (aaMs == null) return {cls: "", head: `${keepAll} · ${back}`, hint: H(split, bring, "set All aboard to see if you are on time")};
   if (p.late){ const over = Math.max(5, Math.round((near5(p.done) - aaMs) / 60000)), dep = p.dep != null && p.done > p.dep;
-    return {cls: dep ? "crit" : "warn", head: `All back about <b>${at(p.done)}</b> · ${durH(over)} after ${AA}`, hint: H(dep ? `<b>After Departure ${esc(day.departure)}</b>` : "", bring, paused || (p.idle ? "" : "all boats in use"))}; }
+    return {cls: dep ? "crit" : "warn", head: `${keepAll} · ${back}`, hint: H(dep ? `<b>After Departure ${esc(day.departure)}</b>` : "", `${durH(over)} after ${AA}`, split, bring, paused)}; }
   const when = `all back about ${at(p.done)} if guests are on time`;
   if (p.tight) return {cls: "warn", head: p.boats === 1 ? "Keep the last boat in service" : `Keep all <b>${p.boats}</b> boats`, hint: H("Tight", bring, when, AA)};
   if (p.ready.length) return {cls: "ok", head: `<b>${andList(p.ready.map(u => nbsp(esc(u.full))))}</b> can be recovered`, hint: H(`Keep ${nOwn(p.own - p.ready.length)}${p.shore ? ` + ${nSh}` : ""}`, bring, when)};
   if (p.spare) return {cls: "ok", head: `Keep <b>${p.keep}</b> of ${p.own} tenders`, hint: H("The next empty tender at the ship can be recovered", bring, when)};
-  const n = p.boats, what = !p.shore ? "tenders" : !p.own ? "shoretenders" : "boats";
-  return {cls: "ok", head: n === 1 ? `Keep the ${p.own ? "tender" : "shoretender"} in service` : n === 2 && what !== "boats" ? `Keep both ${what}` : `Keep all <b>${n}</b> ${what}`, hint: H(p.own && p.shore ? `${nOwn(p.own)} + ${nSh}` : "", bring, when)};
+  return {cls: "ok", head: keepAll, hint: H(split, bring, when)};
 }
 function returnHow(day, est, p){
   const ashore = p.people - p.going - p.emPax, parts = [`${num(ashore)} ashore`, p.going ? `${num(p.going)} on the way there` : "", p.emPax ? `${num(p.emPax)} on the boat in emergency` : ""].filter(Boolean);
@@ -3592,7 +3595,7 @@ function legendModal(){
       <div><b class="lgnum">Aboard</b><p>Total − Ashore − On tenders. Calculated, not counted.</p></div>
       <div><b class="lgnum">Total</b><p>Guests + crew on board at the start, from the ship’s system. Reference only.</p></div>
       <div><span class="lgdots"><i class="f"></i><i class="o"></i><i class="c"></i></span><p><b>Pontoons</b>: green free, orange occupied (tender shown), grey closed. Side in use shown beside the title.</p></div>
-      <div><b class="lgnum">Keep all 5</b><p>Appears by itself 3 hours before departure: how many tenders to keep, which one can be recovered, or when everyone will be back if running late. <b>?</b> shows the working.</p></div>
+      <div><b class="lgnum">Keep all 5</b><p>Appears by itself 3 hours before departure: how many tenders to keep, which one can be recovered, and when everyone will be back if running late. <b>?</b> shows the working.</p></div>
       <div><span class="lgchip lt">Last tender</span><p>Ticked on the last departure from the pier. When it is alongside, the app checks that the tender count shows nobody ashore.</p></div>
       <div><span class="lgchip ot">Open Tender</span><p>Declared by Hotel or Deck: no tender tickets needed, guests go straight to the pontoon. Valid for the rest of the day.</p></div>
       <div><span class="lgchip off">Offline</span><p>Connection lost. Numbers may be out of date; Deck entries sync when the connection returns.</p></div>
