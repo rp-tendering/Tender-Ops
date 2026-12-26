@@ -211,7 +211,7 @@ test("last tender out: last arrival + offload + hoist, never before Last tender 
   const early = run("16:30", five(), 300);
   assert.ok(early.p.out.t >= at("17:45") + 20 * M + 16 * M, "Last tender 17:45, run, offload, hoist");
   assert.ok(early.p.out.t <= at("17:45") + 20 * M + 40 * M);
-  assert.equal(run("16:30", [shore("Reef", 300)], 100).p.out, null, "no tender of ours in the water");
+  assert.equal(run("16:30", [shore("Reef", 300)], 100).p.out.t, null, "no tender of ours in the water");
   const back = run("17:50", [own(11), own(14)], 0);
   assert.equal(back.p.out.t, at("17:50") + 10 * M, "nobody ashore: two hoists");
 });
@@ -221,4 +221,14 @@ test("last tender out: against Departure", () => {
   assert.equal(line("18:41"), "Last tender out of the water about 18:45");
   assert.equal(line("19:12"), "Last tender out of the water about 19:15 · 15 min after Departure 19:00");
   assert.equal(A.outLine(day, null), "");
+});
+
+test("last boat a shoretender: ours come up before, then its end of service", () => {
+  const r = run("16:30", [own(11), own(14), shore("Reef", 200)], 300), day = {date: DATE, departure: "19:00", tz: 0};
+  assert.equal(r.p.out.shore, at("17:45") + 20 * M + 20 * M, "Last tender 17:45, run, offload"); assert.ok(r.p.out.t < at("17:45") + 20 * M);
+  const plain = o => A.outLine(day, o).replace(/<\/p>/g, "|").replace(/<[^>]+>/g, "").replace(/\u00a0/g, " ");
+  assert.equal(plain({t: at("17:20"), shore: at("18:25")}), "Last tender out of the water about 17:20|Last shoretender end of service about 18:25|");
+  assert.equal(plain({t: null, shore: at("18:25")}), "Last shoretender end of service about 18:25|");
+  assert.equal(plain({t: at("18:30"), shore: at("18:25")}), "Last tender out of the water about 18:30|", "only when it is the last");
+  assert.equal(run("16:30", five(), 300).p.out.shore, null);
 });

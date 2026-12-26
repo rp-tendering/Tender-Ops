@@ -1632,17 +1632,17 @@ function turnTimes(st, now){
   const pick = k => { const h = off[k].filter(x => x.t > now - 60 * M), a = h.length ? h : off[k]; return a.length ? {min: median(a.map(x => x.m)), n: a.length, src: h.length ? "in the last hour" : "today"} : {min: OFFLOAD[k], n: 0, src: "usual"}; };
   return {tender: pick("tender"), shore: pick("shore"), hoist: hoist.length ? {min: median(hoist), n: hoist.length} : {min: HOIST_MIN, n: 0}};
 }
-/* when our last tender is out of the water: each boat's last arrival {u, t}, a pontoon free, offload, then the hoist, one tender at a time */
+/* the end of the day, from each boat's last arrival {u, t}: a pontoon free, then the offload. Our tenders: then the hoist, one at a time (t). Shoretenders: end of service (shore) */
 function lastOut(st, now, arrivals, T = turnTimes(st, now)){
   const M = 60000, dur = u => (u.kind === "shore" ? T.shore : T.tender).min * M, wet = st.list.filter(u => u.kind === "tender" && u.active);
-  if (!wet.length) return null;
   const slots = ["FWD", "MID"].filter(b => st.pont[b]).map(b => st.occ[b] ? Math.max(now, (st.occ[b].since || now) + dur(st.occ[b])) : now);
   if (!slots.length) slots.push(now);
-  const free = {};
+  const free = {}; let shore = 0;
+  for (const u of st.list) if (u.kind === "shore" && u.active && u.loc === "ship" && u.berth !== "SB" && u.lastOff && now - u.lastOff.t < dur(u)) shore = Math.max(shore, u.lastOff.t + dur(u));
   for (const u of wet) if (u.loc === "ship") free[u.id] = u.berth === "FALLS" ? Math.min(now, u.since || now) : u.berth === "SB" ? now : Math.max(now, (u.since || now) + dur(u));
-  for (const a of arrivals.slice().sort((x, y) => x.t - y.t)){ slots.sort((x, y) => x - y); const end = Math.max(slots[0], a.t) + dur(a.u); slots[0] = end; if (a.u.kind === "tender") free[a.u.id] = end; }
+  for (const a of arrivals.slice().sort((x, y) => x.t - y.t)){ slots.sort((x, y) => x - y); const end = Math.max(slots[0], a.t) + dur(a.u); slots[0] = end; if (a.u.kind === "tender") free[a.u.id] = end; else shore = Math.max(shore, end); }
   let t = 0; for (const f of Object.values(free).sort((x, y) => x - y)) t = Math.max(t, f) + T.hoist.min * M;
-  return t ? {t: Math.max(t, now), T} : null;
+  return t || shore ? {t: t ? Math.max(t, now) : null, shore: shore || null, T} : null;
 }
 /* when each boat can next leave the pier, from where it is now, and when everyone is back on board with a given set of boats */
 function returnPlan(day, st, est, now){
@@ -1694,14 +1694,15 @@ function returnPlan(day, st, est, now){
   /* only an empty tender at the ship is named */
   r.ready = own.filter(u => u.loc === "ship" && !u.pax).sort((a, b) => (a.since || 0) - (b.since || 0)).slice(0, r.spare);
   r.keep = own.length - r.spare;
-  /* last arrival of each boat; the last of all leaves shore at the Last tender time, or later if guests are still to be brought back */
+  /* last arrival of each boat; the last of all leaves shore at the Last tender time, or later if guests are still to be brought back.
+     With shoretenders in service the last one is a shoretender (Cairns, Port Douglas, Bay of Islands), so ours can come up before */
   const kept = boats.filter(u => !(r.spare ? recoverList(st, own.length).slice(0, r.spare) : []).includes(u)), arr = {};
   for (const u of inbound) arr[u.id] = {u, t: now + (u.loc === "ship" ? 0 : Math.max(0, inn - (now - u.since) / M) * M)};
   if (people && kept.length){ trips = []; finish(kept); for (const q of trips) if (q.last != null) arr[q.u.id] = {u: q.u, t: now + (q.last + inn) * M}; }
   for (const u of st.list) if (u.kind === "tender" && u.active && !isEm(u) && !arr[u.id] && u.loc !== "ship") arr[u.id] = {u, t: now + (u.loc === "transit" && u.dir === "ship" ? Math.max(0, inn - (now - u.since) / M) : first(u) + inn) * M};
   const A = Object.values(arr).sort((a, b) => a.t - b.t), end = DT.lastTender ? DT.lastTender.ms + inn * M : null;
   r.lastShore = end != null && people > 0 && now < end ? DT.lastTender.ms : null;
-  if (r.lastShore && A.length){ const own1 = A.filter(a => a.u.kind === "tender").pop() || A[A.length - 1]; own1.t = Math.max(own1.t, end); }
+  if (r.lastShore && A.length){ const end1 = A.filter(a => a.u.kind === "shore").pop() || A[A.length - 1]; end1.t = Math.max(end1.t, end); }
   r.out = people && !boats.length ? null : lastOut(st, now, A);
   return r;
 }
@@ -1821,11 +1822,12 @@ function statusHTML(day, st, est, lastSync){
 }
 const near5 = ms => Math.ceil(ms / 300000) * 300000;
 const nbsp = t => String(t).replace(/ /g, " ");
-/* last line of the box: our last tender out of the water, against Departure */
+/* last lines of the box: our last tender out of the water and, when a shoretender is the last boat, its end of service; both against Departure */
 function outLine(day, out){
   if (!out) return "";
-  const dep = dayTimes(day).departure, t = near5(out.t), late = dep && t > dep.ms ? Math.round((t - dep.ms) / 60000) : 0;
-  return `<p class="hint outl${late ? " late" : ""}">Last tender out of the water about <b>${fmtT(t)}</b>${late ? ` · ${nbsp(`${durH(late)} after Departure ${esc(day.departure)}`)}` : ""}</p>`;
+  const dep = dayTimes(day).departure, line = (what, ms) => { const t = near5(ms), late = dep && t > dep.ms ? Math.round((t - dep.ms) / 60000) : 0;
+    return `<p class="hint outl${late ? " late" : ""}">${what} about <b>${fmtT(t)}</b>${late ? ` · ${nbsp(`${durH(late)} after Departure ${esc(day.departure)}`)}` : ""}</p>`; };
+  return (out.t ? line("Last tender out of the water", out.t) : "") + (out.shore && out.shore > (out.t || 0) ? line("Last shoretender end of service", out.shore) : "");
 }
 const durH = min => { const h = Math.floor(min / 60), m = min % 60; return nbsp(h ? `${h} h${m ? " " + m : ""}` : `${m} min`); };
 const andList = a => a.join(", ").replace(/, ([^,]*)$/, " and $1");
@@ -1858,7 +1860,7 @@ function returnText(day, p){
 /* the last tender has left shore: only its run, the offload and the hoists are left */
 function lastOutAfter(st, ld, now){
   const M = 60000, inn = legAvg(st.legs.tIn) ?? legAvg(st.legs.tOut) ?? estRun();
-  return lastOut(st, now, st.list.filter(u => u.active && !isEm(u) && (u.loc === "transit" || (u.loc === "ship" && u.berth === "SB" && u.pax > 0)))
+  return lastOut(st, now, st.list.filter(u => u.active && !isEm(u) && ((u.loc === "transit" && (u.kind === "tender" || u.dir === "ship")) || (u.loc === "ship" && u.berth === "SB" && u.pax > 0)))
     .map(u => ({u, t: u.loc === "ship" ? now : Math.max(now, u.since + inn * M)})));
 }
 function returnHow(day, est, p){
@@ -1869,7 +1871,7 @@ function returnHow(day, est, p){
     ${p.lower ? `<li>Lowering: ${LOWER_MIN} min to have a tender ready, ${LOWER_NEXT} more for each further one</li>` : ""}
     ${!p.late && p.own ? `<li>A tender can be recovered only if the others still finish ${RETURN_MARGIN} min before All aboard at least 2 boats stay, and few guests are still going ashore</li>` : ""}
     <li>If guests reach the pier late, everyone is back later</li>
-    ${p.out ? (T => `<li>Last tender out of the water: last arrival${p.lastShore ? ` (it leaves shore not before Last tender ${esc(day.lastTender)})` : ""}, then <b>${Math.round(T.tender.min)} min</b> to offload (${T.tender.n ? `full tender in, empty out, ${T.tender.src}` : "usual time, no full tender in and empty out yet today"}) and <b>${Math.round(T.hoist.min)} min</b> to hoist (${T.hoist.n ? "today" : "usual time"}), one tender at a time. Pontoons and shell doors are not included</li>`)(p.out.T) : ""}</ol>
+    ${p.out ? (T => `<li>Last boats: last arrival${p.lastShore ? ` (it leaves shore not before Last tender ${esc(day.lastTender)})` : ""}, then <b>${Math.round(T.tender.min)} min</b> to offload (${T.tender.n ? `full tender in, empty out, ${T.tender.src}` : "usual time, no full tender in and empty out yet today"}) and <b>${Math.round(T.hoist.min)} min</b> to hoist (${T.hoist.n ? "today" : "usual time"}), one tender at a time.${p.out.shore ? ` With shoretenders in service the last boat is a shoretender: <b>${Math.round(T.shore.min)} min</b> to offload, then end of service.` : ""} Pontoons and shell doors are not included</li>`)(p.out.T) : ""}</ol>
     <p class="hint">Advisory: the decision stays with the Bridge.</p>`;
 }
 
