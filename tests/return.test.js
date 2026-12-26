@@ -21,6 +21,7 @@ function run(hm, boats, ashore, o = {}){
     if (b.where === "in"){ E(-9, {type: "depart", unit, dir: "shore", pax: 0}); E(-8, {type: "arrive", unit, at: "shore"}); E(-5, {type: "depart", unit, dir: "ship", pax: b.pax}); }
     if (b.where === "out") E(-10, {type: "depart", unit, dir: "shore", pax: b.pax});
   }
+  if (o.falls) E(-2, {type: "falls", unit: o.falls});
   if (o.em) E(-3, {type: "status", unit: o.em, status: "emergency", text: ""});
   E(-1, {type: "sync", value: ashore});
   A.S.data.currentDay = day; A.S.data.issues = o.issues || [];
@@ -64,16 +65,27 @@ test("return box: only an empty tender at the ship is named, and 2 boats always 
 
 test("return box: late with tenders on board → lower; out of service ones do not count", () => {
   const three = [own(11), own(14), own(15)], r = run("16:55", three, 720);
-  assert.equal(r.head, "Lower 2 more tenders"); assert.match(r.hint, /instead of/);
+  assert.match(r.head, /^Keep all 3 tenders · all back about/); assert.match(r.hint, /after All aboard 18:15 · .+ · Lower 2 more to finish about \d\d:\d\d$/);
+  const none = run("16:55", [], 720); assert.match(none.head, /^Lower \d more tenders?$/); assert.match(none.hint, /^All back about \d\d:\d\d · /);
   const oos = [{status: "open", oos: true, unitName: "T16"}, {status: "open", oos: true, unitName: "T17"}, {status: "open", oos: true, unitName: "Tender 16"}, {status: "open", oos: true, unitName: "Tender 17"}];
   assert.equal(run("16:55", three, 720, {issues: oos}).p.lower, 0);
 });
 
-test("return box: late with every tender in use → the time, against All aboard and departure", () => {
+test("return box: late with every tender in use → how many to keep and the time, against All aboard and departure", () => {
   const r = run("17:00", five(), 1150);
-  assert.match(r.head, /^All back about \d\d:\d\d · .+ after All aboard 18:15$/);
-  assert.equal(r.p.spare, 0); assert.equal(r.p.lower, 0); assert.match(r.hint, /all boats in use/);
+  assert.match(r.head, /^Keep all 5 tenders · all back about \d\d:\d\d$/); assert.match(r.hint, /after All aboard 18:15 · /);
+  assert.equal(r.p.spare, 0); assert.equal(r.p.lower, 0);
   assert.equal(r.cls, r.p.done > at("19:00") ? "crit" : "warn");
+});
+
+test("return box: late, the number to keep stays while one is hoisted and with one Out of service", () => {
+  const T17 = [{status: "open", oos: true, unitName: "T17"}, {status: "open", oos: true, unitName: "Tender 17"}];
+  const r = run("17:00", five(), 1150, {issues: T17}), f = run("17:00", five(), 1150, {issues: T17, falls: "T16"});
+  assert.match(r.head, /^Keep all 4 tenders · all back about/); assert.match(f.head, /^Keep all 3 tenders · all back about/);
+  assert.match(run("16:55", [own(11), own(14), own(15)], 720).head, /^Keep all 3 tenders · all back about/, "also when it asks for more");
+  const mixed = run("17:00", [...five().slice(0, 4), own(17), shore("Reef", 60)], 1300);
+  assert.match(mixed.head, /^Keep all 6 boats · all back about/); assert.match(mixed.hint, /5 tenders \+ 1 shoretender/);
+  assert.match(run("17:00", five(), 1150, {day: {allAboard: "", lastTender: ""}}).head, /^Keep all 5 tenders · all back about/, "no All aboard set");
 });
 
 test("return box: a handful still ashore never asks for another tender", () => {
