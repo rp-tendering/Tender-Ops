@@ -29,6 +29,11 @@ test("nothing is invented: day still open, or a tender never logged out of the w
 
 test("only shoretenders: end of service, or the last trip if nobody ended it", () => {
   const add = ["07:00", "shore_add", "S1", {name:"Blue Cat", cap:200, berth:"FWD"}], ev = [add, ...trip("S1", "08")];
-  assert.equal(rows(day(), [...ev, ["09:30", "deactivate", "S1"]]).pop(), "09:30 OPERATION ENDED · last boat off service");
-  assert.equal(rows(day(), ev).pop(), "08:40 OPERATION ENDED · last boat off service");
+  assert.equal(rows(day(), [...ev, ["09:30", "deactivate", "S1"]]).pop(), "09:30 OPERATION ENDED · Blue Cat end of service");
+  assert.equal(rows(day(), ev).pop(), "08:40 OPERATION ENDED · Blue Cat last trip");
+});
+
+test("shoretender last, own tenders already hoisted: both are shown", () => {
+  const ev = [up("T11"), ["07:00", "shore_add", "S1", {name:"Blue Cat", cap:200, berth:"MID"}], ...trip("T11", "08"), ["09:00", "deactivate", "T11"], ...trip("S1", "10", true), ["11:00", "deactivate", "S1"]];
+  assert.deepEqual(rows(day(), ev).filter(x => !/departed/.test(x)), ["09:00 T11 Last own tender out of the water", "10:40 Blue Cat Last tender back at the ship", "11:00 OPERATION ENDED · Blue Cat end of service"]);
 });

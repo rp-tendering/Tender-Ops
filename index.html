@@ -4183,9 +4183,13 @@ function opEndOf(R){
   if (back) out.push({t: back.e.t, unit: back.unitName, text: "Last tender back at the ship", kind: "last"});
   const used = R.rows.filter(r => !notUsed(r));
   if (!used.length || R.own.some(r => !r.last)) return out;
-  const ends = used.map(r => ({r, t: r.last || Math.max(...L.filter(l => l.unitId === r.u.id && (l.e.type === "depart" || l.e.type === "arrive")).map(l => l.e.t))}));
+  const ends = used.map(r => ({r, t: r.last || Math.max(...L.filter(l => l.unitId === r.u.id && ["depart", "arrive", "berth"].includes(l.e.type)).map(l => l.e.t))}));
   const e = ends.reduce((a, b) => b.t > a.t ? b : a);
-  if (!back || e.t >= back.e.t) out.push({t: e.t, unit: "", text: `OPERATION ENDED · ${e.r.u.kind === "shore" ? "last boat off service" : "last tender out of the water"}`, kind: "ot"});
+  if (back && e.t < back.e.t) return out;
+  /* a shoretender was the last in use: our own tenders were already up, so their last one gets its own row */
+  const shoreLast = e.r.u.kind === "shore", own = ends.filter(x => x.r.u.kind === "tender");
+  if (shoreLast && own.length){ const o = own.reduce((a, b) => b.t > a.t ? b : a); out.push({t: o.t, unit: o.r.u.name, text: "Last own tender out of the water", kind: "last"}); }
+  out.push({t: e.t, unit: "", text: `OPERATION ENDED · ${shoreLast ? `${e.r.u.full}${e.r.last ? " end of service" : " last trip"}` : "last tender out of the water"}`, kind: "ot"});
   return out;
 }
 /* every row of Key moments, in order of time */
